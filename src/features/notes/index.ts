@@ -6,6 +6,25 @@ import { toastSuccess } from '../../ui/components/Toast.js';
 import { createIcons } from 'lucide';
 import type { Note } from '../../core/types.js';
 
+function speak(text: string): void {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  }
+}
+
+function getNoteText(note: Note): string {
+  const c = note.content;
+  if (c.freeform) return c.freeform;
+  if (c.outline) return c.outline;
+  if (c.cornell) return `${c.cornell.cues} ${c.cornell.notes} ${c.cornell.summary}`;
+  if (c.mapping) return `${c.mapping.center} ${c.mapping.branches.map(b => b.label).join(' ')}`;
+  if (c.charting) return [c.charting.headers.join(' '), ...c.charting.rows.flat()].join(' ');
+  if (c.boxing) return c.boxing.boxes.map(b => `${b.title} ${b.content}`).join(' ');
+  if (c.sentence) return c.sentence.join(' ');
+  return note.title;
+}
+
 export function notesFeature(): HTMLElement {
   const container = document.createElement('div');
   container.className = 'space-y-6 animate-fade-in';
@@ -277,7 +296,10 @@ export function notesFeature(): HTMLElement {
                   </div>
                   <div class="flex items-center justify-between pt-3 border-t border-[var(--color-border)] text-xs text-[var(--color-muted)]">
                     <span>${new Date(note.createdAt).toLocaleDateString()}</span>
-                    <button data-delete-note="${note.id}" class="text-[var(--color-muted)] hover:text-red-500 p-1" title="Delete Note"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    <div class="flex items-center gap-1">
+                      <button data-tts-note="${note.id}" class="text-[var(--color-muted)] hover:text-[var(--color-accent)] p-1" title="Read Aloud" aria-label="Read note aloud"><i data-lucide="volume-2" class="w-3.5 h-3.5"></i></button>
+                      <button data-delete-note="${note.id}" class="text-[var(--color-muted)] hover:text-red-500 p-1" title="Delete Note"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
                   </div>
                 </div>
               `).join('')}
@@ -301,9 +323,20 @@ export function notesFeature(): HTMLElement {
     notesList.querySelectorAll('[data-delete-note]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const id = (e.currentTarget as HTMLElement).dataset.deleteNote!;
-        state.deleteNote(id);
-        toastSuccess('Note deleted');
-        renderNotesList();
+        const note = state.getState().notes.find(n => n.id === id);
+        if (note && confirm(`Delete note "${note.title}"? This cannot be undone.`)) {
+          state.deleteNote(id);
+          toastSuccess('Note deleted');
+          renderNotesList();
+        }
+      });
+    });
+
+    notesList.querySelectorAll('[data-tts-note]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = (e.currentTarget as HTMLElement).dataset.ttsNote!;
+        const note = state.getState().notes.find(n => n.id === id);
+        if (note) speak(getNoteText(note));
       });
     });
 

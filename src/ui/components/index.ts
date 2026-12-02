@@ -6,3 +6,4 @@ export * from './Toast.js';
 export * from './Tabs.js';
 export * from './Badge.js';
 export * from './Avatar.js';
+export * from './NewComponents.js';

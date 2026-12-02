@@ -1,7 +1,7 @@
 import type { TabId } from './config.js';
 import { eventBus } from './events.js';
 
-type RouteHandler = (params: Record<string, string>) => void | Promise<void>;
+type RouteHandler = (_params: Record<string, string>) => void | Promise<void>;
 
 interface Route {
   pattern: RegExp;
@@ -13,8 +13,8 @@ class Router {
   private routes: Route[] = [];
   private currentTab: TabId = 'today';
   private currentParams: Record<string, string> = {};
-  private beforeHooks: Array<(tab: TabId) => boolean | Promise<boolean>> = [];
-  private afterHooks: Array<(tab: TabId) => void | Promise<void>> = [];
+  private beforeHooks: Array<(_tab: TabId) => boolean | Promise<boolean>> = [];
+  private afterHooks: Array<(_tab: TabId) => void | Promise<void>> = [];
 
   constructor() {
     window.addEventListener('hashchange', () => this.handleHashChange());

@@ -228,15 +228,26 @@ export function onboardingFeature(): HTMLElement {
           state.setUser({ ...user, subjects });
         }
         break;
-      case 'first-goal':
-        console.log('Goal saved:', {
-          title: (container.querySelector('#goal-title') as HTMLInputElement).value,
-          subject: (container.querySelector('#goal-subject') as HTMLSelectElement).value,
-          deadline: (container.querySelector('#goal-deadline') as HTMLInputElement).value,
-          hours: parseInt((container.querySelector('#goal-hours') as HTMLInputElement).value),
-          priority: (container.querySelector('#goal-priority') as HTMLSelectElement).value,
-        });
-        break;
+      case 'first-goal': {
+      const title = (container.querySelector('#goal-title') as HTMLInputElement).value.trim();
+      const subject = (container.querySelector('#goal-subject') as HTMLSelectElement).value;
+      const deadlineStr = (container.querySelector('#goal-deadline') as HTMLInputElement).value;
+      const hours = parseInt((container.querySelector('#goal-hours') as HTMLInputElement).value) || 10;
+      const priority = (container.querySelector('#goal-priority') as HTMLSelectElement).value as 'low' | 'medium' | 'high';
+
+      state.addGoal({
+        title,
+        subject,
+        description: `Created from onboarding`,
+        deadline: deadlineStr ? new Date(deadlineStr).getTime() : Date.now() + 14 * 86400000,
+        targetHours: hours,
+        priority,
+        status: 'active',
+        progress: 0,
+        milestones: [],
+      });
+      break;
+    }
     }
   }
 

@@ -24,7 +24,16 @@ function createContainer(): HTMLDivElement {
   toastContainer.className = 'fixed bottom-4 right-4 z-[var(--zIndex-toast)] flex flex-col gap-2 pointer-events-none';
   toastContainer.setAttribute('role', 'region');
   toastContainer.setAttribute('aria-label', 'Notifications');
+  toastContainer.setAttribute('aria-live', 'polite');
   document.body.appendChild(toastContainer);
+
+  // Dedicated live region for screen reader announcements of toasts
+  const liveRegion = document.createElement('div');
+  liveRegion.setAttribute('aria-live', 'polite');
+  liveRegion.setAttribute('aria-atomic', 'true');
+  liveRegion.className = 'sr-only';
+  document.body.appendChild(liveRegion);
+  (liveRegion as HTMLDivElement & { _id?: string })._id = 'toast-live-region';
   return toastContainer;
 }
 
@@ -64,6 +73,13 @@ export function toast(message: string, type: ToastType = 'info', options?: { dur
 
   const container = createContainer();
   container.appendChild(renderToast(newToast));
+
+  // Announce to screen readers via live region
+  const liveRegion = document.getElementById('toast-live-region');
+  if (liveRegion) {
+    liveRegion.textContent = `${type}: ${message}`;
+    setTimeout(() => { liveRegion.textContent = ''; }, 1000);
+  }
 
   if (newToast.duration && newToast.duration > 0) {
     setTimeout(() => dismiss(id), newToast.duration);

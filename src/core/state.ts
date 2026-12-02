@@ -1,8 +1,12 @@
 import type {
   AppState, UserProfile, UserSettings, UserModel, Goal, Task,
-  StudySession, Note, Deck, Flashcard, CalibrationEntry
+  StudySession, Note, Deck, Flashcard, CalibrationEntry, Group, SharedSession,
+  KnowledgeNode, WeaknessPrediction, Quiz, QuizAttempt, MockTest, RecallSession
 } from './types.js';
 import { STORAGE_KEYS, DEFAULT_SESSION_MINUTES, DEFAULT_BREAK_MINUTES, TabId } from './config.js';
+import { eventBus, createEvent } from './events.js';
+
+const DATA_VERSION = 2;
 
 const DEFAULT_SETTINGS: UserSettings = {
   theme: 'teal',
@@ -20,6 +24,9 @@ const DEFAULT_SETTINGS: UserSettings = {
   weeklyReport: true,
   dataSync: 'local',
   language: 'en',
+  highContrast: false,
+  dyslexiaFont: false,
+  readingTint: 'none',
 };
 
 const DEFAULT_USER_MODEL: UserModel = {
@@ -184,6 +191,7 @@ const INITIAL_FLASHCARDS: Flashcard[] = [
     id: 'card-1',
     userId: 'local-user',
     deckId: 'deck-1',
+    type: 'basic',
     question: 'What is the derivative of sin(x)?',
     answer: 'cos(x)',
     subject: 'Mathematics',
@@ -199,6 +207,7 @@ const INITIAL_FLASHCARDS: Flashcard[] = [
     id: 'card-2',
     userId: 'local-user',
     deckId: 'deck-1',
+    type: 'basic',
     question: 'What is the integral of 1/x dx?',
     answer: 'ln|x| + C',
     subject: 'Mathematics',
@@ -214,6 +223,7 @@ const INITIAL_FLASHCARDS: Flashcard[] = [
     id: 'card-3',
     userId: 'local-user',
     deckId: 'deck-1',
+    type: 'basic',
     question: 'What is the Power Rule for differentiation?',
     answer: 'd/dx (x^n) = n * x^(n-1)',
     subject: 'Mathematics',
@@ -239,6 +249,7 @@ class StateManager {
     decks: INITIAL_DECKS,
     flashcards: INITIAL_FLASHCARDS,
     quizzes: [],
+    quizAttempts: [],
     recallSessions: [],
     mockTests: [],
     aiChats: [],
@@ -250,10 +261,21 @@ class StateManager {
     onboardingStep: 0,
     isOnline: navigator.onLine,
     syncStatus: 'offline',
+    groups: [],
+    groupMemberships: [],
+    sharedSessions: [],
+    knowledgeNodes: [],
+    weaknessPredictions: [],
+    virtualForest: null,
+    studyDocuments: [],
+    quizletSessions: [],
   };
 
-  private listeners: Set<(state: AppState) => void> = new Set();
+  private listeners: Set<(_state: AppState) => void> = new Set();
   private persistenceTimer?: number;
+  private undoStack: Array<() => void> = [];
+  private redoStack: Array<() => void> = [];
+  private batchDepth = 0;
 
   constructor() {
     this.loadFromStorage();
@@ -378,6 +400,9 @@ class StateManager {
     root.setAttribute('data-theme', this.state.settings.theme);
     root.setAttribute('data-density', this.state.settings.density);
     root.setAttribute('data-font-size', this.state.settings.fontSize);
+    root.setAttribute('data-high-contrast', this.state.settings.highContrast ? 'true' : 'false');
+    root.setAttribute('data-dyslexia-font', this.state.settings.dyslexiaFont ? 'true' : 'false');
+    root.setAttribute('data-reading-tint', this.state.settings.readingTint);
     document.body.classList.toggle('dark', this.state.settings.darkMode);
     document.body.classList.toggle('reduced-motion', this.state.settings.reducedMotion);
   }
@@ -396,7 +421,7 @@ class StateManager {
     return { ...this.state };
   }
 
-  subscribe(listener: (state: AppState) => void): () => void {
+  subscribe(listener: (_state: AppState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
@@ -450,8 +475,153 @@ class StateManager {
     this.notify();
   }
 
+  // --- Batch updates ---
+  batch<T>(fn: () => T): T {
+    this.batchDepth++;
+    try {
+      const result = fn();
+      if (this.batchDepth === 1) {
+        this.persist();
+        this.notify();
+      }
+      return result;
+    } finally {
+      this.batchDepth--;
+    }
+  }
+
+  // --- Undo / Redo ---
+  private recordUndo(snapshot: () => void): void {
+    this.undoStack.push(snapshot);
+    this.redoStack = [];
+    if (this.undoStack.length > 100) this.undoStack.shift();
+  }
+
+  undo(): boolean {
+    if (this.undoStack.length === 0) return false;
+    const restore = this.undoStack.pop();
+    const currentState = this.getState();
+    const redoRestore = () => this.replaceState(currentState);
+    this.redoStack.push(redoRestore);
+    restore!();
+    this.persist();
+    this.notify();
+    return true;
+  }
+
+  redo(): boolean {
+    if (this.redoStack.length === 0) return false;
+    const restore = this.redoStack.pop();
+    const currentState = this.getState();
+    const undoRestore = () => this.replaceState(currentState);
+    this.undoStack.push(undoRestore);
+    restore!();
+    this.persist();
+    this.notify();
+    return true;
+  }
+
+  private replaceState(snapshot: AppState): void {
+    this.state = snapshot;
+    this.applySettings();
+  }
+
+  canUndo(): boolean {
+    return this.undoStack.length > 0;
+  }
+
+  canRedo(): boolean {
+    return this.redoStack.length > 0;
+  }
+
+  // --- Data export / import ---
+  exportData(): string {
+    const data = {
+      version: DATA_VERSION,
+      exportedAt: Date.now(),
+      user: this.state.user,
+      settings: this.state.settings,
+      userModel: this.state.userModel,
+      goals: this.state.goals,
+      tasks: this.state.tasks,
+      sessions: this.state.sessions,
+      notes: this.state.notes,
+      decks: this.state.decks,
+      flashcards: this.state.flashcards,
+      quizzes: this.state.quizzes,
+      quizAttempts: this.state.quizAttempts || [],
+      recallSessions: this.state.recallSessions,
+      mockTests: this.state.mockTests,
+      aiChats: this.state.aiChats,
+      confusionLogs: this.state.confusionLogs,
+      calibrationLog: this.state.calibrationLog,
+      groups: this.state.groups,
+      groupMemberships: this.state.groupMemberships,
+      sharedSessions: this.state.sharedSessions,
+      knowledgeNodes: this.state.knowledgeNodes,
+      weaknessPredictions: this.state.weaknessPredictions,
+      virtualForest: this.state.virtualForest,
+      studyDocuments: this.state.studyDocuments,
+      quizletSessions: this.state.quizletSessions,
+    };
+    return JSON.stringify(data, null, 2);
+  }
+
+  importData(json: string): { success: boolean; error?: string } {
+    try {
+      const data = JSON.parse(json);
+      if (!data || data.version !== DATA_VERSION) {
+        return { success: false, error: 'Unsupported data version' };
+      }
+
+      const next: AppState = {
+        user: data.user ?? null,
+        settings: { ...DEFAULT_SETTINGS, ...data.settings },
+        userModel: data.userModel ? { ...DEFAULT_USER_MODEL, ...data.userModel } : DEFAULT_USER_MODEL,
+        goals: Array.isArray(data.goals) ? data.goals : [],
+        tasks: Array.isArray(data.tasks) ? data.tasks : [],
+        sessions: Array.isArray(data.sessions) ? data.sessions : [],
+        notes: Array.isArray(data.notes) ? data.notes : [],
+        decks: Array.isArray(data.decks) ? data.decks : [],
+        flashcards: Array.isArray(data.flashcards) ? data.flashcards : [],
+        quizzes: Array.isArray(data.quizzes) ? data.quizzes : [],
+        quizAttempts: Array.isArray(data.quizAttempts) ? data.quizAttempts : [],
+        recallSessions: Array.isArray(data.recallSessions) ? data.recallSessions : [],
+        mockTests: Array.isArray(data.mockTests) ? data.mockTests : [],
+        aiChats: Array.isArray(data.aiChats) ? data.aiChats : [],
+        confusionLogs: Array.isArray(data.confusionLogs) ? data.confusionLogs : [],
+        calibrationLog: Array.isArray(data.calibrationLog) ? data.calibrationLog : [],
+        currentTab: data.currentTab ?? 'today',
+        currentLearnMode: data.currentLearnMode ?? 'cards',
+        currentNoteStyle: data.currentNoteStyle ?? 'freeform',
+        onboardingStep: data.onboardingStep ?? 0,
+        isOnline: navigator.onLine,
+        syncStatus: 'offline',
+        groups: Array.isArray(data.groups) ? data.groups : [],
+        groupMemberships: Array.isArray(data.groupMemberships) ? data.groupMemberships : [],
+        sharedSessions: Array.isArray(data.sharedSessions) ? data.sharedSessions : [],
+        knowledgeNodes: Array.isArray(data.knowledgeNodes) ? data.knowledgeNodes : [],
+        weaknessPredictions: Array.isArray(data.weaknessPredictions) ? data.weaknessPredictions : [],
+        virtualForest: data.virtualForest ?? null,
+        studyDocuments: Array.isArray(data.studyDocuments) ? data.studyDocuments : [],
+        quizletSessions: Array.isArray(data.quizletSessions) ? data.quizletSessions : [],
+      };
+
+      this.state = next;
+      this.applySettings();
+      this.persist();
+      this.notify();
+      eventBus.emit(createEvent('SETTINGS_CHANGED', { settings: next.settings }));
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Invalid import data' };
+    }
+  }
+
   // Action methods
   addGoal(goal: Omit<Goal, 'id' | 'createdAt' | 'updatedAt' | 'userId'>): Goal {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
     const newGoal: Goal = {
       ...goal,
       id: 'goal-' + Date.now(),
@@ -466,18 +636,24 @@ class StateManager {
   }
 
   updateGoal(id: string, updates: Partial<Goal>): void {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
     this.state.goals = this.state.goals.map(g => g.id === id ? { ...g, ...updates, updatedAt: Date.now() } : g);
     this.persist();
     this.notify();
   }
 
   deleteGoal(id: string): void {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
     this.state.goals = this.state.goals.filter(g => g.id !== id);
     this.persist();
     this.notify();
   }
 
   addTask(task: Omit<Task, 'id' | 'createdAt' | 'updatedAt' | 'userId'>): Task {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
     const newTask: Task = {
       ...task,
       id: 'task-' + Date.now(),
@@ -492,6 +668,8 @@ class StateManager {
   }
 
   updateTask(id: string, updates: Partial<Task>): void {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
     this.state.tasks = this.state.tasks.map(t => {
       if (t.id === id) {
         const updated = { ...t, ...updates, updatedAt: Date.now() };
@@ -508,12 +686,24 @@ class StateManager {
   }
 
   deleteTask(id: string): void {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
     this.state.tasks = this.state.tasks.filter(t => t.id !== id);
     this.persist();
     this.notify();
   }
 
+  setState(updates: Partial<AppState>): void {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+    this.state = { ...this.state, ...updates };
+    this.persist();
+    this.notify();
+  }
+
   addStudySession(session: Omit<StudySession, 'id' | 'createdAt' | 'userId'>): StudySession {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
     const newSession: StudySession = {
       ...session,
       id: 'session-' + Date.now(),
@@ -530,7 +720,30 @@ class StateManager {
     return newSession;
   }
 
+  getStudyStreak(): number {
+    const sessions = this.state.sessions;
+    if (sessions.length === 0) return 0;
+    const dates = new Set(sessions.map(s => new Date(s.startedAt).toDateString()));
+    let streak = 0;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    for (let i = 0; i < 365; i++) {
+      const checkDate = new Date(today);
+      checkDate.setDate(checkDate.getDate() - i);
+      const checkStr = checkDate.toDateString();
+      if (dates.has(checkStr)) {
+        streak++;
+      } else {
+        break;
+      }
+    }
+    return streak;
+  }
+
   addNote(note: Omit<Note, 'id' | 'createdAt' | 'updatedAt' | 'userId'>): Note {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
     const newNote: Note = {
       ...note,
       id: 'note-' + Date.now(),
@@ -546,12 +759,16 @@ class StateManager {
   }
 
   deleteNote(id: string): void {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
     this.state.notes = this.state.notes.filter(n => n.id !== id);
     this.persist();
     this.notify();
   }
 
   addDeck(name: string, subject: string, description?: string): Deck {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
     const deck: Deck = {
       id: 'deck-' + Date.now(),
       userId: this.state.user?.id || 'local-user',
@@ -570,6 +787,8 @@ class StateManager {
   }
 
   addFlashcard(card: Omit<Flashcard, 'id' | 'createdAt' | 'updatedAt' | 'userId' | 'ease' | 'interval' | 'repetitions' | 'dueDate'>): Flashcard {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
     const newCard: Flashcard = {
       ...card,
       id: 'card-' + Date.now(),
@@ -591,6 +810,9 @@ class StateManager {
   reviewFlashcard(cardId: string, rating: number): Flashcard | null {
     const card = this.state.flashcards.find(c => c.id === cardId);
     if (!card) return null;
+
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
 
     let { ease, interval, repetitions } = card;
     if (rating < 3) {
@@ -623,6 +845,74 @@ class StateManager {
     return updatedCard;
   }
 
+  addQuiz(quiz: Omit<Quiz, 'id' | 'createdAt' | 'userId'>): Quiz {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+    const newQuiz: Quiz = {
+      ...quiz,
+      id: 'quiz-' + Date.now(),
+      userId: this.state.user?.id || 'local-user',
+      createdAt: Date.now(),
+    };
+    this.state.quizzes = [newQuiz, ...this.state.quizzes];
+    this.persist();
+    this.notify();
+    return newQuiz;
+  }
+
+  addQuizAttempt(attempt: Omit<QuizAttempt, 'id'>): QuizAttempt {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+    const newAttempt: QuizAttempt = {
+      ...attempt,
+      id: 'attempt-' + Date.now(),
+    };
+    this.state.quizAttempts = [...(this.state.quizAttempts || []), newAttempt];
+    this.persist();
+    this.notify();
+    return newAttempt;
+  }
+
+  addMockTest(mock: Omit<MockTest, 'id' | 'createdAt' | 'updatedAt' | 'userId'>): MockTest {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+    const newMock: MockTest = {
+      ...mock,
+      id: 'mock-' + Date.now(),
+      userId: this.state.user?.id || 'local-user',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    this.state.mockTests = [newMock, ...this.state.mockTests];
+    this.persist();
+    this.notify();
+    return newMock;
+  }
+
+  addRecallSession(session: Omit<RecallSession, 'id' | 'createdAt' | 'userId'>): RecallSession {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+    const newSession: RecallSession = {
+      ...session,
+      id: 'recall-' + Date.now(),
+      userId: this.state.user?.id || 'local-user',
+      createdAt: Date.now(),
+    };
+    this.state.recallSessions = [newSession, ...this.state.recallSessions];
+    this.persist();
+    this.notify();
+    return newSession;
+  }
+
+  getQuizzesBySubject(subject: string): Quiz[] {
+    return this.state.quizzes.filter(q => q.subject === subject);
+  }
+
+  getQuizAttempts(subject?: string): QuizAttempt[] {
+    const attempts = this.state.quizAttempts || [];
+    return subject ? attempts.filter(a => a.subject === subject) : attempts;
+  }
+
   logCalibration(source: 'flashcard' | 'quiz', confidence: number, correct: boolean): void {
     const entry: CalibrationEntry = {
       id: 'cal-' + Date.now(),
@@ -652,11 +942,161 @@ class StateManager {
     return { sampleSize: log.length, avgConfidence, accuracy, gap, label };
   }
 
-  deleteDeck(id: string): void {
-    this.state.decks = this.state.decks.filter(d => d.id !== id);
-    this.state.flashcards = this.state.flashcards.filter(c => c.deckId !== id);
+  addGroup(group: Group): Group {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+    this.state.groups = [group, ...this.state.groups];
+    this.state.groupMemberships = [
+      ...this.state.groupMemberships,
+      { id: 'membership-' + Date.now(), groupId: group.id, userId: group.ownerId, role: 'owner', joinedAt: Date.now() },
+    ];
     this.persist();
     this.notify();
+    return group;
+  }
+
+  joinGroup(groupId: string): void {
+    const userId = this.state.user?.id || 'local-user';
+    const groupIndex = this.state.groups.findIndex(g => g.id === groupId);
+    if (groupIndex === -1) return;
+    const group = this.state.groups[groupIndex];
+    if (group.memberIds.includes(userId)) return;
+
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+
+    const updatedGroup = { ...group, memberIds: [...group.memberIds, userId] };
+    const groups = [...this.state.groups];
+    groups[groupIndex] = updatedGroup;
+
+    this.state.groups = groups;
+    this.state.groupMemberships = [
+      ...this.state.groupMemberships,
+      { id: 'membership-' + Date.now(), groupId, userId, role: 'member', joinedAt: Date.now() },
+    ];
+    this.persist();
+    this.notify();
+  }
+
+  startSharedSession(session: SharedSession): void {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+    this.state.sharedSessions = [session, ...this.state.sharedSessions];
+    this.persist();
+    this.notify();
+  }
+
+  endSharedSession(sessionId: string): void {
+    const idx = this.state.sharedSessions.findIndex(s => s.id === sessionId);
+    if (idx === -1) return;
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+    this.state.sharedSessions[idx] = { ...this.state.sharedSessions[idx], status: 'completed', endedAt: Date.now() };
+    this.persist();
+    this.notify();
+  }
+
+  leaveGroup(groupId: string): void {
+    const userId = this.state.user?.id || 'local-user';
+    const groupIndex = this.state.groups.findIndex(g => g.id === groupId);
+    if (groupIndex === -1) return;
+    const group = this.state.groups[groupIndex];
+
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+
+    // Remove user from group members
+    const updatedGroup = { ...group, memberIds: (group.memberIds || []).filter((id: string) => id !== userId) };
+    const groups = [...this.state.groups];
+    groups[groupIndex] = updatedGroup;
+    this.state.groups = groups;
+
+    // Remove membership record
+    this.state.groupMemberships = this.state.groupMemberships.filter(
+      m => !(m.groupId === groupId && m.userId === userId)
+    );
+
+    // If user was the owner and no members remain, delete the group
+    if (group.ownerId === userId && updatedGroup.memberIds.length === 0) {
+      this.state.groups = this.state.groups.filter(g => g.id !== groupId);
+      this.state.groupMemberships = this.state.groupMemberships.filter(m => m.groupId !== groupId);
+    }
+
+    this.persist();
+    this.notify();
+  }
+
+  addKnowledgeNode(node: KnowledgeNode): void {
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+    this.state.knowledgeNodes = [node, ...this.state.knowledgeNodes];
+    this.persist();
+    this.notify();
+  }
+
+  updateNodeMastery(nodeId: string, masteryLevel: number): void {
+    const idx = this.state.knowledgeNodes.findIndex(n => n.id === nodeId);
+    if (idx === -1) return;
+    const prev = this.getState();
+    this.recordUndo(() => this.replaceState(prev));
+    this.state.knowledgeNodes[idx] = {
+      ...this.state.knowledgeNodes[idx],
+      masteryLevel: Math.min(100, Math.max(0, masteryLevel)),
+      lastReviewed: Date.now(),
+    };
+    this.persist();
+    this.notify();
+  }
+
+  getWeaknessPredictions(): WeaknessPrediction[] {
+    const { sessions, flashcards } = this.state;
+
+    // Aggregate per-subject performance signals
+    const subjectStats: Record<string, { qualitySum: number; count: number; flashcardEaseSum: number; flashcardCount: number }> = {};
+
+    sessions.forEach(s => {
+      if (!subjectStats[s.subject]) subjectStats[s.subject] = { qualitySum: 0, count: 0, flashcardEaseSum: 0, flashcardCount: 0 };
+      subjectStats[s.subject].qualitySum += s.quality || 5;
+      subjectStats[s.subject].count += 1;
+    });
+
+    flashcards.forEach(f => {
+      if (!subjectStats[f.subject]) subjectStats[f.subject] = { qualitySum: 0, count: 0, flashcardEaseSum: 0, flashcardCount: 0 };
+      subjectStats[f.subject].flashcardEaseSum += f.ease || 1.3;
+      subjectStats[f.subject].flashcardCount += 1;
+    });
+
+    const predictions: WeaknessPrediction[] = Object.entries(subjectStats).map(([subject, stats]) => {
+      const avgQuality = stats.count > 0 ? stats.qualitySum / stats.count : 5;
+      const avgEase = stats.flashcardCount > 0 ? stats.flashcardEaseSum / stats.flashcardCount : 1.3;
+      const cardScore = ((avgEase - 1.3) / 2.7) * 10; // 0-10
+
+      // Combined risk score: lower = weaker
+      const combined = (avgQuality * 0.6 + cardScore * 0.4);
+      const riskLevel = combined < 4 ? 'high' : combined < 6 ? 'medium' : 'low';
+      const confidence = Math.min(90, Math.max(20, (stats.count + (stats.flashcardCount > 0 ? 10 : 0)) * 5));
+
+      let recommendedAction = '';
+      if (riskLevel === 'high') {
+        recommendedAction = `Schedule focused review sessions for ${subject} this week`;
+      } else if (riskLevel === 'medium') {
+        recommendedAction = `Review ${subject} flashcards and notes to solidify retention`;
+      } else {
+        recommendedAction = `Maintain current ${subject} study rhythm`;
+      }
+
+      return {
+        id: 'weakness-' + subject,
+        subject,
+        topic: subject,
+        riskLevel,
+        confidence,
+        recommendedAction,
+      };
+    });
+
+    this.state.weaknessPredictions = predictions;
+    return predictions;
   }
 
   deleteFlashcard(id: string): void {
@@ -688,6 +1128,7 @@ class StateManager {
       decks: INITIAL_DECKS,
       flashcards: INITIAL_FLASHCARDS,
       quizzes: [],
+      quizAttempts: [],
       recallSessions: [],
       mockTests: [],
       aiChats: [],
@@ -699,8 +1140,18 @@ class StateManager {
       onboardingStep: 0,
       isOnline: navigator.onLine,
       syncStatus: 'offline',
+      groups: [],
+      groupMemberships: [],
+      sharedSessions: [],
+      knowledgeNodes: [],
+      weaknessPredictions: [],
+      virtualForest: null,
+      studyDocuments: [],
+      quizletSessions: [],
     };
     this.applySettings();
+    this.undoStack = [];
+    this.redoStack = [];
     this.persist();
     this.notify();
   }

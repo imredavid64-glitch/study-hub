@@ -39,6 +39,10 @@ export interface UserSettings {
   weeklyReport: boolean;
   dataSync: 'local' | 'cloud';
   language: 'en' | 'es' | 'fr' | 'de';
+  highContrast: boolean;
+  dyslexiaFont: boolean;
+  readingTint: 'none' | 'sepia' | 'yellow' | 'blue';
+  contentApiUrl?: string;
 }
 
 export interface UserModel {
@@ -166,10 +170,13 @@ export interface StudySession {
   createdAt: number;
 }
 
+export type FlashcardType = 'basic' | 'reversed' | 'cloze' | 'custom';
+
 export interface Flashcard {
   id: string;
   userId: string;
   deckId: string;
+  type: FlashcardType;
   question: string;
   answer: string;
   subject: string;
@@ -181,6 +188,13 @@ export interface Flashcard {
   lastReviewed?: number;
   createdAt: number;
   updatedAt: number;
+  // Anki-style fields
+  clozeDeletionCount?: number;
+  templateId?: string;
+  customFields?: Record<string, string>;
+  // RemNote-style
+  remId?: string;
+  parentRemId?: string;
 }
 
 export interface Deck {
@@ -213,7 +227,7 @@ export interface QuizQuestion {
   question: string;
   type: 'multiple' | 'truefalse' | 'written' | 'fillblank';
   options?: string[];
-  correctAnswer: string | string[];
+  correctAnswer: string | string[] | number;
   explanation?: string;
   subject: string;
   topic: string;
@@ -239,6 +253,9 @@ export interface QuizAnswer {
   answer: string | string[];
   isCorrect: boolean;
   timeSpent: number;
+  selectedOption?: number;
+  confidence?: number;
+  points?: number;
 }
 
 export interface RecallSession {
@@ -252,6 +269,14 @@ export interface RecallSession {
   feedback: string;
   timeSpent: number;
   createdAt: number;
+}
+
+export interface MockAnswer {
+  questionId: string;
+  answer: string | string[];
+  isCorrect?: boolean;
+  markedForReview: boolean;
+  timeSpent: number;
 }
 
 export interface MockTest {
@@ -269,15 +294,51 @@ export interface MockTest {
   markedForReview: string[];
   startedAt: number;
   completedAt?: number;
+  createdAt: number;
+  updatedAt: number;
   status: 'in_progress' | 'completed' | 'abandoned';
 }
 
-export interface MockAnswer {
-  questionId: string;
-  answer: string | string[];
-  isCorrect?: boolean;
-  markedForReview: boolean;
-  timeSpent: number;
+export interface QuizGame {
+  id: string;
+  hostId: string;
+  mode: GameMode;
+  phase: GamePhase;
+  questions: QuizQuestion[];
+  currentQuestionIndex: number;
+  timePerQuestion: number;
+  players: QuizGamePlayer[];
+  startedAt: number;
+  questionStartTime: number;
+  gameCode: string;
+  settings: QuizGameSettings;
+}
+
+export interface QuizGamePlayer {
+  id: string;
+  name: string;
+  score: number;
+  streak: number;
+  isHost: boolean;
+  isEliminated: boolean;
+  answers: QuizAnswer[];
+}
+
+export type GameMode = 'classic' | 'lightning' | 'team' | 'battle-royale' | 'speed-round';
+export type GamePhase = 'lobby' | 'starting' | 'playing' | 'results' | 'ended';
+
+export interface QuizGameSettings {
+  questionCount: number;
+  timePerQuestion: number;
+  visibility: 'public' | 'private';
+  allowLateJoin: boolean;
+  showExplanations: boolean;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+}
+
+export interface QuizGameState extends QuizGame {
+  // Extended state for active game management
 }
 
 export interface Note {
@@ -293,6 +354,13 @@ export interface Note {
   isFavorite: boolean;
   createdAt: number;
   updatedAt: number;
+  // Obsidian-style bi-directional linking
+  backlinks?: string[]; // note IDs that link to this note
+  forwardLinks?: string[]; // note IDs this note links to
+  // Canvas/spatial positioning (Obsidian Canvas, RemNote)
+  canvasPosition?: { x: number; y: number; width: number; height: number };
+  // RemNote-style hierarchical bullet content
+  outlineContent?: string; // raw outline text with :: for flashcard generation
 }
 
 export interface NoteContent {
@@ -387,6 +455,199 @@ export interface ReviewQueueItem {
   ease: number;
 }
 
+export interface Group {
+  id: string;
+  name: string;
+  description?: string;
+  subject?: string;
+  ownerId: string;
+  memberIds: string[];
+  isPublic: boolean;
+  joinCode?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface GroupMembership {
+  id: string;
+  groupId: string;
+  userId: string;
+  role: 'owner' | 'admin' | 'member';
+  joinedAt: number;
+}
+
+export interface SharedSession {
+  id: string;
+  groupId: string;
+  subject: string;
+  mode: 'pomodoro' | 'deep-work';
+  durationMinutes: number;
+  startedAt: number;
+  endedAt?: number;
+  participantIds: string[];
+  status: 'scheduled' | 'active' | 'completed';
+}
+
+export interface KnowledgeNode {
+  id: string;
+  concept: string;
+  subject: string;
+  connections: string[]; // node IDs
+  strength: number; // 0-1
+  lastReviewed: number;
+  masteryLevel: number; // 0-100
+}
+
+export interface WeaknessPrediction {
+  subject: string;
+  topic: string;
+  riskLevel: 'low' | 'medium' | 'high';
+  confidence: number;
+  recommendedAction: string;
+}
+
+// Forest / Focus Gamification Types
+export type TreeSpecies = 'oak' | 'pine' | 'cherry' | 'willow' | 'maple' | 'bamboo' | 'redwood' | 'bonsai';
+
+export interface VirtualTree {
+  id: string;
+  userId: string;
+  species: TreeSpecies;
+  stage: 'seed' | 'sprout' | 'young' | 'mature' | 'ancient' | 'withered';
+  plantedAt: number;
+  maturedAt?: number;
+  focusMinutes: number;
+  requiredMinutes: number;
+  sessionId?: string;
+  isAlive: boolean;
+  xpReward: number;
+  coinsReward: number;
+}
+
+export interface VirtualForest {
+  userId: string;
+  trees: VirtualTree[];
+  totalFocusHours: number;
+  unlockedSpecies: TreeSpecies[];
+  coins: number;
+  currentStreak: number;
+  longestStreak: number;
+  ambientSound?: AmbientSoundType;
+}
+
+export type AmbientSoundType = 'off' | 'rain' | 'forest' | 'cafe' | 'white-noise' | 'binaural-beta' | 'binaural-alpha' | 'binaural-theta' | 'lofi' | 'none' | 'waves';
+
+// Document Annotation Types (RemNote-style PDF/document reading)
+export interface DocumentAnnotation {
+  id: string;
+  userId: string;
+  documentId: string;
+  documentName: string;
+  documentType: 'pdf' | 'text' | 'webpage';
+  pageNumber?: number;
+  highlightText: string;
+  note?: string;
+  color: 'yellow' | 'green' | 'blue' | 'pink' | 'orange';
+  position: { x: number; y: number; width: number; height: number };
+  createdAt: number;
+  // Auto-generated flashcards from highlights
+  generatedFlashcardIds?: string[];
+}
+
+export interface StudyDocument {
+  id: string;
+  userId: string;
+  name: string;
+  type: 'pdf' | 'text' | 'webpage';
+  content?: string; // extracted text
+  url?: string;
+  fileSize?: number;
+  pageCount?: number;
+  annotations: DocumentAnnotation[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+// Quizlet-style study modes
+export type QuizletMode = 'learn' | 'write' | 'spell' | 'match' | 'test';
+
+export interface QuizletSession {
+  id: string;
+  userId: string;
+  deckId: string;
+  mode: QuizletMode;
+  questions: QuizletQuestion[];
+  currentIndex: number;
+  correctCount: number;
+  incorrectCount: number;
+  streak: number;
+  maxStreak: number;
+  startedAt: number;
+  completedAt?: number;
+  // Learn mode specific
+  masteredTerms?: string[];
+  learningTerms?: string[];
+  // Match mode specific
+  matchPairs?: MatchPair[];
+  matchedPairs?: string[];
+}
+
+export interface QuizletQuestion {
+  term: string;
+  definition: string;
+  type: 'multiple' | 'written' | 'truefalse';
+  options?: string[];
+}
+
+export interface MatchPair {
+  id: string;
+  term: string;
+  definition: string;
+  isMatched: boolean;
+}
+
+// Anki Import/Export
+export interface AnkiExportData {
+  version: number;
+  exportedAt: number;
+  decks: AnkiDeckExport[];
+}
+
+export interface AnkiDeckExport {
+  name: string;
+  description?: string;
+  cards: AnkiCardExport[];
+}
+
+export interface AnkiCardExport {
+  front: string;
+  back: string;
+  tags: string[];
+  type: 'basic' | 'reversed' | 'cloze';
+  clozeText?: string; // for cloze cards: "The {{c1::capital}} of France is {{c2::Paris}}."
+}
+
+export interface ExportData {
+  version: number;
+  exportedAt: number;
+  user: UserProfile | null;
+  settings: UserSettings;
+  userModel: UserModel | null;
+  goals: Goal[];
+  tasks: Task[];
+  sessions: StudySession[];
+  notes: Note[];
+  decks: Deck[];
+  flashcards: Flashcard[];
+  quizzes: Quiz[];
+  quizAttempts: QuizAttempt[];
+  recallSessions: RecallSession[];
+  mockTests: MockTest[];
+  aiChats: AIChat[];
+  confusionLogs: ConfusionLogEntry[];
+  calibrationLog: CalibrationEntry[];
+}
+
 export interface AnalyticsSnapshot {
   userId: string;
   date: string;
@@ -421,6 +682,7 @@ export interface AppState {
   decks: Deck[];
   flashcards: Flashcard[];
   quizzes: Quiz[];
+  quizAttempts: QuizAttempt[];
   recallSessions: RecallSession[];
   mockTests: MockTest[];
   aiChats: AIChat[];
@@ -433,6 +695,15 @@ export interface AppState {
   isOnline: boolean;
   syncStatus: 'synced' | 'syncing' | 'offline' | 'error';
   lastSyncAt?: number;
+  groups: Group[];
+  groupMemberships: GroupMembership[];
+  sharedSessions: SharedSession[];
+  knowledgeNodes: KnowledgeNode[];
+  weaknessPredictions: WeaknessPrediction[];
+  // New integrations
+  virtualForest: VirtualForest | null;
+  studyDocuments: StudyDocument[];
+  quizletSessions: QuizletSession[];
 }
 
 export type FeatureEvent =

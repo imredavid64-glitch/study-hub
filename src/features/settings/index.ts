@@ -5,6 +5,7 @@ import { Tabs } from '../../ui/components/Tabs.js';
 import { Avatar } from '../../ui/components/Avatar.js';
 import { THEMES, DENSITIES } from '../../core/config.js';
 import { toastSuccess, toastError } from '../../ui/components/Toast.js';
+import { questionBank } from '../../services/questionBank.js';
 
 export function settingsFeature(): HTMLElement {
   const container = document.createElement('div');
@@ -192,6 +193,33 @@ export function settingsFeature(): HTMLElement {
               { value: 'lg', label: 'Large' }
             ], value: settings.fontSize, id: 'font-size' })}
           </div>
+
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="font-medium">High Contrast</p>
+              <p class="text-sm text-[var(--color-muted)]">Maximum contrast for low vision</p>
+            </div>
+            <button id="high-contrast-toggle" class="toggle-switch ${settings.highContrast ? 'active' : ''}" role="switch" aria-checked="${settings.highContrast}"></button>
+          </div>
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="font-medium">Dyslexia-Friendly Font</p>
+              <p class="text-sm text-[var(--color-muted)]">OpenDyslexic-style letterforms for easier reading</p>
+            </div>
+            <button id="dyslexia-font-toggle" class="toggle-switch ${settings.dyslexiaFont ? 'active' : ''}" role="switch" aria-checked="${settings.dyslexiaFont}"></button>
+          </div>
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="font-medium">Reading Tint</p>
+              <p class="text-sm text-[var(--color-muted)]">Colored background overlay for reading comfort</p>
+            </div>
+            ${Select({ label: 'Reading Tint', options: [
+              { value: 'none', label: 'None' },
+              { value: 'sepia', label: 'Sepia' },
+              { value: 'yellow', label: 'Yellow' },
+              { value: 'blue', label: 'Blue' }
+            ], value: settings.readingTint, id: 'reading-tint', fullWidth: false })}
+          </div>
         </div>
       </div>
     `;
@@ -233,6 +261,27 @@ export function settingsFeature(): HTMLElement {
     const fontSizeSelect = panels.appearance.querySelector('#font-size') as HTMLSelectElement;
     fontSizeSelect.addEventListener('change', () => {
       state.updateSettings({ fontSize: fontSizeSelect.value as any });
+    });
+
+    const highContrastToggle = panels.appearance.querySelector('#high-contrast-toggle') as HTMLButtonElement;
+    highContrastToggle.addEventListener('click', () => {
+      const newValue = !state.getState().settings.highContrast;
+      state.updateSettings({ highContrast: newValue });
+      highContrastToggle.classList.toggle('active', newValue);
+      highContrastToggle.setAttribute('aria-checked', String(newValue));
+    });
+
+    const dyslexiaToggle = panels.appearance.querySelector('#dyslexia-font-toggle') as HTMLButtonElement;
+    dyslexiaToggle.addEventListener('click', () => {
+      const newValue = !state.getState().settings.dyslexiaFont;
+      state.updateSettings({ dyslexiaFont: newValue });
+      dyslexiaToggle.classList.toggle('active', newValue);
+      dyslexiaToggle.setAttribute('aria-checked', String(newValue));
+    });
+
+    const readingTintSelect = panels.appearance.querySelector('#reading-tint') as HTMLSelectElement;
+    readingTintSelect.addEventListener('change', () => {
+      state.updateSettings({ readingTint: readingTintSelect.value as any });
     });
   }
 
@@ -361,6 +410,7 @@ export function settingsFeature(): HTMLElement {
 
   function renderDataPanel(): void {
     const { settings, syncStatus } = state.getState();
+    const cacheStats = questionBank.getCacheStats();
     panels.data.innerHTML = `
       <div class="card">
         <div class="card-header">
@@ -381,6 +431,44 @@ export function settingsFeature(): HTMLElement {
           </div>
           <button id="import-data" class="btn-ghost" data-lucide="upload">Import JSON</button>
           <input type="file" id="import-file" accept=".json" class="hidden" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Content API</div>
+          <div class="card-description">Question bank API for flashcards and quizzes</div>
+        </div>
+        <div class="card-content space-y-4">
+          <form id="content-api-form" class="space-y-4">
+            ${Input({
+              label: 'API Endpoint',
+              value: settings.contentApiUrl || 'https://opentdb.com/api.php',
+              placeholder: 'https://opentdb.com/api.php',
+              id: 'content-api-url',
+            })}
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="font-medium">Offline Cache</p>
+                <p class="text-sm text-[var(--color-muted)]">Cached questions for offline study</p>
+              </div>
+              <button id="clear-question-cache" class="btn-danger btn-sm">Clear Cache</button>
+            </div>
+            <div class="grid gap-2 sm:grid-cols-3 text-xs text-[var(--color-muted)]">
+              <div class="flex items-center gap-2">
+                <span class="font-medium">Cached Sets:</span>
+                <span id="cache-sets">${cacheStats.totalEntries}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="font-medium">Subjects:</span>
+                <span id="cache-subjects">${cacheStats.subjects.length}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="font-medium">Total Questions:</span>
+                <span id="cache-questions">${cacheStats.totalQuestions}</span>
+              </div>
+            </div>
+          </form>
         </div>
       </div>
 
@@ -468,6 +556,21 @@ export function settingsFeature(): HTMLElement {
         state.reset();
         toastSuccess('All data reset');
         setTimeout(() => location.reload(), 1000);
+      }
+    });
+
+    panels.data.querySelector('#content-api-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const url = (panels.data.querySelector('#content-api-url') as HTMLInputElement).value;
+      state.updateSettings({ contentApiUrl: url });
+      toastSuccess('Content API endpoint saved');
+    });
+
+    panels.data.querySelector('#clear-question-cache')?.addEventListener('click', async () => {
+      if (confirm('Clear all cached question bank data? This will require re-fetching questions.')) {
+        await questionBank.clearCache();
+        renderDataPanel();
+        toastSuccess('Question cache cleared');
       }
     });
   }

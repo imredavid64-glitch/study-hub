@@ -1,4 +1,4 @@
-import { generateCSSVariables, applyTheme, applyDensity, applyDarkMode, applyFontSize, applyReducedMotion } from './ui/theme.js';
+import { generateCSSVariables, applyTheme, applyDensity, applyDarkMode, applyFontSize, applyReducedMotion, applyHighContrast, applyDyslexiaFont, applyReadingTint } from './ui/theme.js';
 import { AppShell } from './ui/layout/AppShell.js';
 import { router } from './core/router.js';
 import { state } from './core/state.js';
@@ -11,13 +11,46 @@ import { analyticsFeature } from './features/analytics/index.js';
 import { aiLabFeature } from './features/ai-lab/index.js';
 import { settingsFeature } from './features/settings/index.js';
 import { onboardingFeature } from './features/onboarding/index.js';
+import { socialFeature } from './features/social/index.js';
+import { groupsFeature } from './features/groups/index.js';
+import { exportFeature } from './features/export/index.js';
 import { createIcons } from 'lucide';
+import { ErrorBoundary } from './ui/components/NewComponents.js';
+
+// Register service worker for PWA offline support
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').then(registration => {
+    if (registration.waiting) {
+      registration.waiting.postMessage('SKIP_WAITING');
+    }
+  });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    window.dispatchEvent(new Event('sw-controllerchange'));
+  });
+}
 
 document.head.insertAdjacentHTML('beforeend', `<style>${generateCSSVariables()}</style>`);
+
+// Skip to main content link for keyboard / screen reader users
+const skipLink = document.createElement('a');
+skipLink.href = '#main-content';
+skipLink.className = 'sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-[var(--color-accent)] focus:text-white focus:rounded focus:outline-none focus:font-semibold';
+skipLink.textContent = 'Skip to main content';
+document.body.insertAdjacentElement('afterbegin', skipLink);
 
 const app = document.getElementById('app')!;
 const shell = AppShell();
 app.appendChild(shell);
+
+// Set document language from user settings
+function updateDocumentLang(): void {
+  const lang = state.getState().settings.language;
+  document.documentElement.lang = lang;
+}
+updateDocumentLang();
+state.subscribe(() => {
+  updateDocumentLang();
+});
 
 const mainContent = document.getElementById('main-content')!;
 
@@ -44,6 +77,15 @@ function renderFeature(tabId: TabId): void {
     case 'ai-lab':
       feature = aiLabFeature();
       break;
+    case 'social':
+      feature = socialFeature();
+      break;
+    case 'groups':
+      feature = groupsFeature();
+      break;
+    case 'export':
+      feature = exportFeature();
+      break;
     case 'settings':
       feature = settingsFeature();
       break;
@@ -51,7 +93,8 @@ function renderFeature(tabId: TabId): void {
       feature = todayFeature();
   }
 
-  mainContent.appendChild(feature);
+  const wrapped = ErrorBoundary({ children: feature });
+  mainContent.appendChild(wrapped);
   createIcons();
 }
 
@@ -79,6 +122,9 @@ applyDensity(state.getState().settings.density);
 applyDarkMode(state.getState().settings.darkMode);
 applyFontSize(state.getState().settings.fontSize);
 applyReducedMotion(state.getState().settings.reducedMotion);
+applyHighContrast(state.getState().settings.highContrast);
+applyDyslexiaFont(state.getState().settings.dyslexiaFont);
+applyReadingTint(state.getState().settings.readingTint);
 
 const { onboardingStep, user } = state.getState();
 if (onboardingStep < 3 && !user) {
@@ -94,7 +140,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     console.log('Open command palette');
   }
-  if ((e.metaKey || e.ctrlKey) && /^[1-7]$/.test(e.key)) {
+  if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) {
     e.preventDefault();
     const index = parseInt(e.key, 10) - 1;
     const tab = TABS[index];

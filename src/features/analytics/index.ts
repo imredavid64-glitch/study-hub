@@ -1,6 +1,7 @@
 import { state } from '../../core/state.js';
 import { Tabs } from '../../ui/components/Tabs.js';
 import { createIcons } from 'lucide';
+import { Chart } from 'chart.js';
 
 export function analyticsFeature(): HTMLElement {
   const container = document.createElement('div');
@@ -48,220 +49,189 @@ export function analyticsFeature(): HTMLElement {
     analyticsTabs.innerHTML = '';
     analyticsTabs.appendChild(tabsEl);
 
-    renderMetrics();
     renderOverviewPanel();
-    renderHeatmapPanel();
-    renderPredictionsPanel();
-    renderInsightsPanel();
+    switchPanel('overview');
     createIcons();
   }
 
   function switchPanel(tab: string): void {
-    Object.entries(panels).forEach(([key, panel]) => {
-      panel.classList.toggle('hidden', key !== tab);
-    });
-  }
-
-  function renderMetrics(): void {
-    const { user, sessions } = state.getState();
-    const totalMinutes = sessions.reduce((acc, s) => acc + s.actualMinutes, 0) + (user?.totalStudyMinutes || 0);
-    const hours = Math.floor(totalMinutes / 60);
-    const mins = totalMinutes % 60;
-    const avgQuality = sessions.length > 0 ? (sessions.reduce((acc, s) => acc + s.quality, 0) / sessions.length).toFixed(1) : '8.0';
-    const streak = user?.currentStreak || 1;
-
-    const metrics = [
-      { label: 'Total Study Time', value: `${hours}h ${mins}m`, icon: 'clock', trend: '+15%' },
-      { label: 'Sessions Completed', value: `${sessions.length}`, icon: 'check-circle', trend: `+${sessions.length}` },
-      { label: 'Avg Session Quality', value: `${avgQuality}/10`, icon: 'star', trend: '+0.5' },
-      { label: 'Current Streak', value: `${streak} day${streak !== 1 ? 's' : ''}`, icon: 'flame', trend: '🔥' },
-    ];
-
-    metricsGrid.innerHTML = metrics.map(m => `
-      <div class="card p-5">
-        <div class="flex items-start justify-between">
-          <div>
-            <p class="text-sm text-[var(--color-muted)]">${m.label}</p>
-            <p class="text-2xl font-bold text-[var(--color-text)] mt-1">${m.value}</p>
-            ${m.trend ? `<p class="text-xs text-[var(--color-success)] mt-1">${m.trend}</p>` : ''}
-          </div>
-          <div class="w-10 h-10 rounded-xl bg-[var(--color-accent-soft)] text-[var(--color-accent)] flex items-center justify-center">
-            <i data-lucide="${m.icon}" class="w-5 h-5"></i>
-          </div>
-        </div>
-      </div>
-    `).join('');
+    panels.overview.classList.toggle('hidden', tab !== 'overview');
+    panels.heatmap.classList.toggle('hidden', tab !== 'heatmap');
+    panels.predictions.classList.toggle('hidden', tab !== 'predictions');
+    panels.insights.classList.toggle('hidden', tab !== 'insights');
+    if (tab === 'overview') renderOverviewPanel();
+    if (tab === 'heatmap') renderHeatmapPanel();
+    if (tab === 'predictions') renderPredictionsPanel();
+    if (tab === 'insights') renderInsightsPanel();
   }
 
   function renderOverviewPanel(): void {
-    const sessions = state.getState().sessions;
-    const goals = state.getState().goals;
+    const { sessions, goals } = state.getState();
 
-    panels.overview.innerHTML = `
-      <div class="grid gap-6 lg:grid-cols-2">
-        <!-- Study Time Trend SVG Line Chart -->
-        <div class="card p-6 space-y-4">
-          <div class="card-header pb-2">
-            <div class="card-title">Study Time Trend (Last 14 Days)</div>
-            <div class="card-description">Daily focus minutes</div>
-          </div>
-          <div class="h-60 flex items-center justify-center" id="study-time-chart">
-            ${renderSVGLineChart()}
-          </div>
-        </div>
+    const totalMinutes = sessions.reduce((sum, s) => sum + (s.actualMinutes || s.plannedMinutes || 0), 0);
+    const totalSessions = sessions.length;
+    const avgQuality =
+      sessions.length > 0
+        ? Math.round((sessions.reduce((sum, s) => sum + (s.quality || 5), 0) / sessions.length) * 10) / 10
+        : 0;
+    const activeGoals = goals.filter(g => g.status === 'active').length;
 
-        <!-- Subject Distribution SVG Donut Chart -->
-        <div class="card p-6 space-y-4">
-          <div class="card-header pb-2">
-            <div class="card-title">Sessions by Subject</div>
-            <div class="card-description">Breakdown across your curriculum</div>
-          </div>
-          <div class="h-60 flex items-center justify-center" id="subject-chart">
-            ${renderSVGDonutChart(sessions, goals)}
-          </div>
-        </div>
-
-        <!-- Quality Distribution SVG Bar Chart -->
-        <div class="card p-6 space-y-4">
-          <div class="card-header pb-2">
-            <div class="card-title">Quality Distribution</div>
-            <div class="card-description">Self-reported session focus scores (1-10)</div>
-          </div>
-          <div class="h-60 flex items-center justify-center" id="quality-chart">
-            ${renderSVGBarChart(sessions)}
-          </div>
-        </div>
-
-        <!-- Study Methods Breakdown -->
-        <div class="card p-6 space-y-4">
-          <div class="card-header pb-2">
-            <div class="card-title">Study Methods Breakdown</div>
-            <div class="card-description">Time spent across active learning modes</div>
-          </div>
-          <div class="space-y-3 pt-2" id="methods-chart">
-            ${renderMethodsBreakdown()}
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  function renderSVGLineChart(): string {
-    const points = [25, 45, 30, 60, 50, 75, 40, 90, 65, 80, 55, 110, 70, 95];
-    const maxVal = Math.max(...points, 120);
-    const width = 450;
-    const height = 180;
-    const padding = 25;
-
-    const coords = points.map((p, i) => {
-      const x = padding + (i / (points.length - 1)) * (width - padding * 2);
-      const y = height - padding - (p / maxVal) * (height - padding * 2);
-      return { x, y, val: p };
+    const subjectMinutes: Record<string, number> = {};
+    sessions.forEach(s => {
+      subjectMinutes[s.subject] = (subjectMinutes[s.subject] || 0) + (s.actualMinutes || s.plannedMinutes || 0);
     });
 
-    const pathD = coords.reduce((acc, pt, i) => i === 0 ? `M ${pt.x} ${pt.y}` : `${acc} L ${pt.x} ${pt.y}`, '');
-    const areaD = `${pathD} L ${coords[coords.length - 1].x} ${height - padding} L ${coords[0].x} ${height - padding} Z`;
-
-    return `
-      <svg viewBox="0 0 ${width} ${height}" class="w-full h-full overflow-visible font-mono text-[10px]">
-        <defs>
-          <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--color-accent)" stop-opacity="0.4"/>
-            <stop offset="100%" stop-color="var(--color-accent)" stop-opacity="0.0"/>
-          </linearGradient>
-        </defs>
-        <line x1="${padding}" y1="${height - padding}" x2="${width - padding}" y2="${height - padding}" stroke="var(--color-border)" stroke-width="1" />
-        <path d="${areaD}" fill="url(#chartGrad)" />
-        <path d="${pathD}" fill="none" stroke="var(--color-accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-        ${coords.map(pt => `
-          <circle cx="${pt.x}" cy="${pt.y}" r="3.5" fill="var(--color-card)" stroke="var(--color-accent)" stroke-width="2">
-            <title>${pt.val} mins</title>
-          </circle>
-        `).join('')}
-      </svg>
+    metricsGrid.innerHTML = `
+      <div class="card p-4">
+        <div class="card-title text-sm font-medium text-[var(--color-text)]">Total Study Time</div>
+        <div class="text-2xl font-bold text-[var(--color-text)]">${Math.round(totalMinutes / 60)}h</div>
+        <div class="text-xs text-[var(--color-muted)] mt-1">${totalMinutes} minutes across ${totalSessions} sessions</div>
+      </div>
+      <div class="card p-4">
+        <div class="card-title text-sm font-medium text-[var(--color-text)]">Avg. Session Quality</div>
+        <div class="text-2xl font-bold text-[var(--color-text)]">${avgQuality}/10</div>
+        <div class="text-xs text-[var(--color-muted)] mt-1">Based on ${totalSessions} rated sessions</div>
+      </div>
+      <div class="card p-4">
+        <div class="card-title text-sm font-medium text-[var(--color-text)]">Active Goals</div>
+        <div class="text-2xl font-bold text-[var(--color-text)]">${activeGoals}</div>
+        <div class="text-xs text-[var(--color-muted)] mt-1">Goals currently in progress</div>
+      </div>
+      <div class="card p-4">
+        <div class="card-title text-sm font-medium text-[var(--color-text)]">Study Streak</div>
+        <div class="text-2xl font-bold text-[var(--color-text)]">0d</div>
+        <div class="text-xs text-[var(--color-muted)] mt-1">Consecutive days with study time</div>
+      </div>
     `;
-  }
 
-  function renderSVGDonutChart(sessions: any[], goals: any[]): string {
-    const subjectCounts: Record<string, number> = {};
-    sessions.forEach(s => { subjectCounts[s.subject] = (subjectCounts[s.subject] || 0) + 1; });
-    goals.forEach(g => { subjectCounts[g.subject] = (subjectCounts[g.subject] || 0) + 1; });
+    panels.overview.innerHTML = `
+      <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="card p-6">
+          <div class="card-header mb-4">
+            <div class="card-title">Study Time Trend</div>
+            <div class="card-description">Last 14 days</div>
+          </div>
+          <div class="card-content h-48">
+            <canvas id="trend-chart"></canvas>
+          </div>
+        </div>
+        <div class="card p-6">
+          <div class="card-header mb-4">
+            <div class="card-title">Sessions by Subject</div>
+            <div class="card-description">Time distribution</div>
+          </div>
+          <div class="card-content h-64">
+            <canvas id="subject-chart"></canvas>
+          </div>
+        </div>
+        <div class="card p-6 lg:col-span-2">
+          <div class="card-header mb-4">
+            <div class="card-title">Quality Distribution</div>
+            <div class="card-description">Session quality ratings</div>
+          </div>
+          <div class="card-content">
+            <div class="space-y-3">
+              ${[
+                { label: '1-4 (Struggling)', range: [1, 4] },
+                { label: '5-6 (Fair)', range: [5, 6] },
+                { label: '7-8 (Good)', range: [7, 8] },
+                { label: '9-10 (Excellent)', range: [9, 10] },
+              ]
+                .map(({ label, range }) => {
+                  const count = sessions.filter(s => {
+                    const q = s.quality || 5;
+                    return q >= range[0] && q <= range[1];
+                  }).length;
+                  const percent = sessions.length > 0 ? Math.round((count / sessions.length) * 100) : 0;
+                  return `
+                    <div class="flex items-center gap-3">
+                      <span class="text-sm text-[var(--color-muted)] w-20">${label}</span>
+                      <div class="flex-1 h-2 rounded-full bg-[var(--color-border)] overflow-hidden">
+                        <div class="h-full ${count > 0 ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-border)]/50'}" style="width: ${percent}%"></div>
+                      </div>
+                      <span class="text-sm font-medium text-[var(--color-text)] w-8">${count}</span>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+        </div>
+        <div class="card p-6 lg:col-span-2">
+          <div class="card-header mb-4">
+            <div class="card-title">Subject Breakdown</div>
+            <div class="card-description">Minutes by subject</div>
+          </div>
+          <div class="card-content space-y-3">
+            ${Object.entries(subjectMinutes)
+              .sort(([, a], [, b]) => b - a)
+              .map(([subject, minutes]) => {
+                const percent = totalMinutes > 0 ? Math.round((minutes / totalMinutes) * 100) : 0;
+                return `
+                  <div class="flex items-center gap-3">
+                    <span class="text-sm text-[var(--color-muted)] w-24">${subject}</span>
+                    <div class="flex-1 h-2 rounded-full bg-[var(--color-border)] overflow-hidden">
+                      <div class="h-full bg-[var(--color-accent)]" style="width: ${percent}%"></div>
+                    </div>
+                    <span class="text-sm font-medium text-[var(--color-text)] w-10 text-right">${minutes}m</span>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      </div>
+    `;
 
-    if (Object.keys(subjectCounts).length === 0) {
-      subjectCounts['Mathematics'] = 4;
-      subjectCounts['Physics'] = 3;
-      subjectCounts['Biology'] = 2;
+    // Render charts
+    const trendCtx = document.getElementById('trend-chart') as HTMLCanvasElement | null;
+    const subjectCtx = document.getElementById('subject-chart') as HTMLCanvasElement | null;
+    if (trendCtx && typeof Chart !== 'undefined') {
+      const daily: Record<string, number> = {};
+      sessions.forEach(s => {
+        const day = new Date(s.startedAt).toISOString().slice(0, 10);
+        daily[day] = (daily[day] || 0) + (s.actualMinutes || s.plannedMinutes || 0);
+      });
+      const labels = Object.keys(daily).sort();
+      new Chart(trendCtx.getContext('2d')!, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Minutes',
+            data: labels.map(l => daily[l]),
+            borderColor: 'var(--color-accent)',
+            backgroundColor: 'rgba(15, 118, 110, 0.1)',
+            tension: 0.3,
+            fill: true,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, title: { display: true, text: 'Minutes' } } },
+        },
+      });
     }
-
-    const total = Object.values(subjectCounts).reduce((a, b) => a + b, 0);
-    const colors = ['#0f766e', '#0284c7', '#8b5cf6', '#f59e0b', '#10b981'];
-
-    return `
-      <div class="flex items-center justify-around w-full">
-        <svg viewBox="0 0 160 160" class="w-36 h-36">
-          <circle cx="80" cy="80" r="55" fill="transparent" stroke="var(--color-border)" stroke-width="22"/>
-          <circle cx="80" cy="80" r="55" fill="transparent" stroke="${colors[0]}" stroke-width="22" stroke-dasharray="160 360" stroke-dashoffset="0"/>
-          <circle cx="80" cy="80" r="55" fill="transparent" stroke="${colors[1]}" stroke-width="22" stroke-dasharray="100 360" stroke-dashoffset="-160"/>
-          <circle cx="80" cy="80" r="55" fill="transparent" stroke="${colors[2]}" stroke-width="22" stroke-dasharray="85 360" stroke-dashoffset="-260"/>
-        </svg>
-        <div class="space-y-1.5 text-xs">
-          ${Object.entries(subjectCounts).slice(0, 4).map(([subj, count], idx) => `
-            <div class="flex items-center gap-2">
-              <span class="w-3 h-3 rounded-full shrink-0" style="background: ${colors[idx % colors.length]}"></span>
-              <span class="font-medium text-[var(--color-text)]">${subj}</span>
-              <span class="text-[var(--color-muted)] font-mono">(${Math.round((count / total) * 100)}%)</span>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
-  }
-
-  function renderSVGBarChart(sessions: any[]): string {
-    const buckets = [
-      { label: '1-4 (Low)', count: sessions.filter(s => s.quality <= 4).length || 1 },
-      { label: '5-6 (Fair)', count: sessions.filter(s => s.quality >= 5 && s.quality <= 6).length || 3 },
-      { label: '7-8 (Good)', count: sessions.filter(s => s.quality >= 7 && s.quality <= 8).length || 7 },
-      { label: '9-10 (Peak)', count: sessions.filter(s => s.quality >= 9).length || 12 },
-    ];
-    const maxCount = Math.max(...buckets.map(b => b.count));
-
-    return `
-      <div class="w-full flex items-end justify-around h-44 px-4 pt-4 border-b border-[var(--color-border)]">
-        ${buckets.map(b => {
-          const heightPercent = Math.round((b.count / maxCount) * 100);
-          return `
-            <div class="flex flex-col items-center gap-2 h-full justify-end w-16">
-              <span class="text-[11px] font-mono font-bold text-[var(--color-accent)]">${b.count}</span>
-              <div class="w-10 rounded-t-lg bg-[var(--color-accent)] transition-all duration-300" style="height: ${heightPercent}%;"></div>
-              <span class="text-[10px] text-[var(--color-muted)] whitespace-nowrap text-center">${b.label}</span>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `;
-  }
-
-  function renderMethodsBreakdown(): string {
-    const methods = [
-      { name: 'Flashcards (SM-2)', percent: 35, color: 'bg-emerald-500' },
-      { name: 'Active Recall Blurting', percent: 25, color: 'bg-teal-500' },
-      { name: 'Quizzes & Practice', percent: 20, color: 'bg-blue-500' },
-      { name: 'Notes Knowledge Base', percent: 12, color: 'bg-purple-500' },
-      { name: 'Timed Mock Exams', percent: 8, color: 'bg-amber-500' },
-    ];
-
-    return methods.map(m => `
-      <div class="space-y-1">
-        <div class="flex justify-between text-xs">
-          <span class="font-medium text-[var(--color-text)]">${m.name}</span>
-          <span class="font-mono text-[var(--color-muted)]">${m.percent}%</span>
-        </div>
-        <div class="w-full h-2 rounded-full bg-[var(--color-border)] overflow-hidden">
-          <div class="h-full ${m.color} rounded-full" style="width: ${m.percent}%"></div>
-        </div>
-      </div>
-    `).join('');
+    if (subjectCtx && typeof Chart !== 'undefined') {
+      const subjLabels = Object.keys(subjectMinutes);
+      new Chart(subjectCtx.getContext('2d')!, {
+        type: 'doughnut',
+        data: {
+          labels: subjLabels,
+          datasets: [{
+            data: subjLabels.map(l => subjectMinutes[l]),
+            backgroundColor: ['#0f766e', '#14b8a6', '#0891b2', '#0d9488', '#0f172a'],
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } },
+        },
+      });
+    }
   }
 
   function renderHeatmapPanel(): void {
@@ -279,71 +249,23 @@ export function analyticsFeature(): HTMLElement {
     renderHeatmap();
   }
 
-  function renderPredictionsPanel(): void {
-    panels.predictions.innerHTML = `
-      <div class="card p-6 space-y-4">
-        <div class="card-header pb-2">
-          <div class="card-title">Exam Predictions</div>
-          <div class="card-description">AI-estimated scores based on your practice sessions</div>
-        </div>
-        <div class="card-content space-y-4">
-          <div class="p-4 rounded-xl bg-[var(--color-panel)] border border-[var(--color-border)] flex items-center justify-between">
-            <div>
-              <p class="font-bold text-base text-[var(--color-text)]">Calculus I Midterm</p>
-              <p class="text-xs text-[var(--color-muted)]">Exam in 14 days · 45% of material completed</p>
-            </div>
-            <div class="text-right">
-              <p class="text-3xl font-extrabold text-[var(--color-accent)]">88%</p>
-              <p class="text-[10px] text-[var(--color-muted)]">±4% confidence band</p>
-            </div>
-          </div>
-
-          <div class="p-4 rounded-xl bg-[var(--color-panel)] border border-[var(--color-border)] flex items-center justify-between">
-            <div>
-              <p class="font-bold text-base text-[var(--color-text)]">Physics Mechanics Lab</p>
-              <p class="text-xs text-[var(--color-muted)]">Due in 5 days · High retention rate</p>
-            </div>
-            <div class="text-right">
-              <p class="text-3xl font-extrabold text-emerald-500">92%</p>
-              <p class="text-[10px] text-[var(--color-muted)]">±3% confidence band</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  function renderInsightsPanel(): void {
-    panels.insights.innerHTML = `
-      <div class="space-y-4">
-        <div class="card p-5 border-l-4 border-[var(--color-success)] bg-[var(--color-panel)]">
-          <div class="flex items-start gap-3">
-            <i data-lucide="lightbulb" class="w-6 h-6 text-[var(--color-success)] shrink-0"></i>
-            <div>
-              <p class="font-bold text-sm text-[var(--color-text)]">Consistent Daily Study Habit</p>
-              <p class="text-xs text-[var(--color-muted)] mt-1">You study most effectively in 25-minute Pomodoro sessions. Retaining this schedule yields optimal memory consolidation.</p>
-            </div>
-          </div>
-        </div>
-        <div class="card p-5 border-l-4 border-[var(--color-warning)] bg-[var(--color-panel)]">
-          <div class="flex items-start gap-3">
-            <i data-lucide="alert-triangle" class="w-6 h-6 text-[var(--color-warning)] shrink-0"></i>
-            <div>
-              <p class="font-bold text-sm text-[var(--color-text)]">Integration Formulas Need Active Review</p>
-              <p class="text-xs text-[var(--color-muted)] mt-1">Review the Calculus flashcard deck today using SM-2 spaced repetition to solidify formula recall before the midterm.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
   function renderHeatmap(): void {
     const containerEl = document.getElementById('heatmap-container')!;
     const today = new Date();
+    today.setHours(0, 0, 0, 0);
     const startDate = new Date(today);
     startDate.setDate(startDate.getDate() - 364);
 
+    const sessions = state.getState().sessions;
+    const dailyMinutes: Record<string, number> = {};
+    sessions.forEach(s => {
+      const day = new Date(s.startedAt);
+      day.setHours(0, 0, 0, 0);
+      const key = day.toISOString().slice(0, 10);
+      dailyMinutes[key] = (dailyMinutes[key] || 0) + (s.actualMinutes || s.plannedMinutes || 0);
+    });
+
+    const maxMinutes = Math.max(...Object.values(dailyMinutes), 1);
     const weeks = Math.ceil((today.getTime() - startDate.getTime()) / (7 * 86400000)) + 1;
     let html = '<div class="flex gap-1 overflow-x-auto pb-2">';
 
@@ -352,15 +274,173 @@ export function analyticsFeature(): HTMLElement {
       for (let d = 0; d < 7; d++) {
         const date = new Date(startDate);
         date.setDate(date.getDate() + w * 7 + d);
-        const intensity = Math.random() > 0.7 ? Math.floor(Math.random() * 4) + 1 : 0;
+        const key = date.toISOString().slice(0, 10);
+        const minutes = dailyMinutes[key] || 0;
+        const intensity = minutes > 0 ? Math.min(4, Math.ceil((minutes / maxMinutes) * 4)) : 0;
         const isFuture = date > today;
         const colors = ['var(--color-border)', '#99f6e4', '#2dd4bf', '#0f766e', '#115e59'];
-        html += `<div class="w-3 h-3 rounded-sm ${isFuture ? 'opacity-30' : ''}" style="background: ${colors[intensity]}" title="${date.toLocaleDateString()}"></div>`;
+        html += `<div class="w-3 h-3 rounded-sm ${isFuture ? 'opacity-30' : ''}" style="background: ${colors[intensity]}" title="${date.toLocaleDateString()}: ${minutes}m"></div>`;
       }
       html += '</div>';
     }
     html += '</div>';
     containerEl.innerHTML = html;
+  }
+
+  function renderPredictionsPanel(): void {
+    const { sessions, goals, flashcards } = state.getState();
+
+    const subjectStats: Record<string, { qualitySum: number; count: number; flashcardAvg: number }> = {};
+    sessions.forEach(s => {
+      if (!subjectStats[s.subject]) subjectStats[s.subject] = { qualitySum: 0, count: 0, flashcardAvg: 0 };
+      subjectStats[s.subject].qualitySum += s.quality || 5;
+      subjectStats[s.subject].count += 1;
+    });
+    flashcards.forEach(f => {
+      const subj = f.subject || 'General';
+      if (!subjectStats[subj]) subjectStats[subj] = { qualitySum: 0, count: 0, flashcardAvg: 0 };
+      subjectStats[subj].flashcardAvg = ((f.ease || 1.3) - 1.3) / 2.7 * 10;
+    });
+
+    const goalsBySubject: Record<string, number> = {};
+    goals.forEach(g => { goalsBySubject[g.subject] = g.progress; });
+
+    const entries = Object.entries(subjectStats)
+      .map(([subject, stats]) => {
+        const avgQuality = stats.count > 0 ? stats.qualitySum / stats.count : 5;
+        const cardQuality = stats.flashcardAvg || 0;
+        const predicted = Math.round((avgQuality * 0.6 + cardQuality * 0.4) * 10);
+        const confidence = Math.min(90, Math.max(30, stats.count * 8 + (stats.flashcardAvg > 0 ? 20 : 0)));
+        const materialProgress = goalsBySubject[subject] ?? Math.min(100, Math.round((stats.count / 20) * 100));
+        const daysUntilExam = Math.max(1, Math.ceil((100 - materialProgress) / 5));
+        return { subject, predicted, confidence, materialProgress, daysUntilExam };
+      })
+      .sort((a, b) => b.predicted - a.predicted)
+      .slice(0, 4);
+
+    const renderEntry = (e: { subject: string; predicted: number; confidence: number; materialProgress: number; daysUntilExam: number }) => `
+      <div class="p-4 rounded-xl bg-[var(--color-panel)] border border-[var(--color-border)] flex items-center justify-between">
+        <div>
+          <p class="font-bold text-base text-[var(--color-text)]">${e.subject}</p>
+          <p class="text-xs text-[var(--color-muted)]">Exam in ${e.daysUntilExam} days · ${e.materialProgress}% of material completed</p>
+        </div>
+        <div class="text-right">
+          <p class="text-3xl font-extrabold text-[var(--color-accent)]">${e.predicted}%</p>
+          <p class="text-[10px] text-[var(--color-muted)]">±${100 - e.confidence}% confidence band</p>
+        </div>
+      </div>
+    `;
+
+    panels.predictions.innerHTML = `
+      <div class="card p-6 space-y-4">
+        <div class="card-header pb-2">
+          <div class="card-title">Exam Predictions</div>
+          <div class="card-description">Score estimates based on your session quality and flashcard performance</div>
+        </div>
+        <div class="card-content space-y-4">
+          ${entries.length > 0 ? entries.map(renderEntry).join('') : '<p class="text-[var(--color-muted)] text-sm text-center">No study data yet. Complete some sessions to see predictions.</p>'}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderInsightsPanel(): void {
+    const { sessions, flashcards } = state.getState();
+
+    const insights: Array<{ title: string; body: string; type: 'success' | 'warning' | 'info'; icon: string }> = [];
+
+    // Best study time of day
+    if (sessions.length > 0) {
+      const hourCounts: Record<number, number> = {};
+      sessions.forEach(s => {
+        const h = new Date(s.startedAt).getHours();
+        hourCounts[h] = (hourCounts[h] || 0) + 1;
+      });
+      const bestHour = Object.entries(hourCounts).sort(([, a], [, b]) => b - a)[0];
+      if (bestHour) {
+        const h = parseInt(bestHour[0]);
+        const period = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
+        insights.push({
+          title: 'Your Best Study Time',
+          body: `You study most often in the ${period} (${bestHour[0]}:00). Consider scheduling your hardest subjects during this window.`,
+          type: 'info',
+          icon: 'clock',
+        });
+      }
+    }
+
+    // Subject needing most attention
+    const subjectQuality: Record<string, { sum: number; count: number }> = {};
+    sessions.forEach(s => {
+      if (!subjectQuality[s.subject]) subjectQuality[s.subject] = { sum: 0, count: 0 };
+      subjectQuality[s.subject].sum += s.quality || 5;
+      subjectQuality[s.subject].count += 1;
+    })
+    const worstSubject = Object.entries(subjectQuality)
+      .map(([subj, stats]) => ({ subj, avg: stats.sum / stats.count }))
+      .sort((a, b) => a.avg - b.avg)[0];
+    if (worstSubject && worstSubject.avg < 7) {
+      insights.push({
+        title: `${worstSubject.subj} Needs Attention`,
+        body: `Your average session quality in ${worstSubject.subj} is ${worstSubject.avg.toFixed(1)}/10. Review flashcards and notes for this subject this week.`,
+        type: 'warning',
+        icon: 'alert-triangle',
+      });
+    }
+
+    // Flashcard retention
+    if (flashcards.length > 0) {
+      const avgEase = flashcards.reduce((sum, f) => sum + (f.ease || 1.3), 0) / flashcards.length;
+      const retention = Math.round(((avgEase - 1.3) / 2.7) * 100);
+      insights.push({
+        title: 'Flashcard Retention',
+        body: `Your average flashcard retention is ${retention}%. ${retention > 70 ? 'Great job!' : 'Consider shorter, more frequent review sessions.'}`,
+        type: retention > 70 ? 'success' : 'info',
+        icon: 'layers',
+      });
+    }
+
+    // Streak
+    if (sessions.length > 0) {
+      const dates = [...new Set(sessions.map(s => new Date(s.startedAt).toISOString().slice(0, 10)))].sort();
+      let streak = 0;
+      const today = new Date().toISOString().slice(0, 10);
+      for (let i = dates.length - 1; i >= 0; i--) {
+        const d = new Date(dates[i]);
+        d.setDate(d.getDate() + (dates.length - 1 - i));
+        if (d.toISOString().slice(0, 10) <= today) streak++;
+        else break;
+      }
+      if (streak > 0) {
+        insights.push({
+          title: 'Study Streak',
+          body: `${streak}-day study streak. Keep it going!`,
+          type: streak >= 3 ? 'success' : 'info',
+          icon: 'flame',
+        });
+      }
+    }
+
+    const renderInsight = (ins: { title: string; body: string; type: 'success' | 'warning' | 'info'; icon: string }) => {
+      const color = ins.type === 'success' ? 'var(--color-success)' : ins.type === 'warning' ? 'var(--color-warning)' : 'var(--color-accent)';
+      return `
+        <div class="card p-5 border-l-4 border-[${color}] bg-[var(--color-panel)]">
+          <div class="flex items-start gap-3">
+            <i data-lucide="${ins.icon}" class="w-6 h-6 text-[${color}] shrink-0"></i>
+            <div>
+              <p class="font-bold text-sm text-[var(--color-text)]">${ins.title}</p>
+              <p class="text-xs text-[var(--color-muted)] mt-1">${ins.body}</p>
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    panels.insights.innerHTML = `
+      <div class="space-y-4">
+        ${insights.length > 0 ? insights.map(renderInsight).join('') : '<p class="text-[var(--color-muted)] text-sm text-center">No insights yet. Keep studying to get personalized insights.</p>'}
+      </div>
+    `;
   }
 
   render();

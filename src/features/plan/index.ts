@@ -122,9 +122,12 @@ export function planFeature(): HTMLElement {
     goalsPanel.querySelectorAll('[data-delete-goal]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const id = (e.currentTarget as HTMLElement).dataset.deleteGoal!;
-        state.deleteGoal(id);
-        toastSuccess('Goal deleted');
-        renderGoalsPanel();
+        const goal = state.getState().goals.find(g => g.id === id);
+        if (goal && confirm(`Delete goal "${goal.title}"? This cannot be undone.`)) {
+          state.deleteGoal(id);
+          toastSuccess('Goal deleted');
+          renderGoalsPanel();
+        }
       });
     });
 
@@ -185,9 +188,12 @@ export function planFeature(): HTMLElement {
     tasksPanel.querySelectorAll('[data-delete-task]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const taskId = (e.currentTarget as HTMLElement).dataset.deleteTask!;
-        state.deleteTask(taskId);
-        toastSuccess('Task deleted');
-        renderTasksPanel();
+        const task = state.getState().tasks.find(t => t.id === taskId);
+        if (task && confirm(`Delete task "${task.title}"? This cannot be undone.`)) {
+          state.deleteTask(taskId);
+          toastSuccess('Task deleted');
+          renderTasksPanel();
+        }
       });
     });
 

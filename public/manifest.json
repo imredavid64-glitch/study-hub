@@ -1,0 +1,20 @@
+{
+  "name": "Study Hub",
+  "short_name": "Study Hub",
+  "description": "AI-Powered Learning Platform — Flashcards, Quizzes, Mock Tests, Analytics, and Study Groups",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f766e",
+  "theme_color": "#0f766e",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["education", "productivity", "student"],
+  "lang": "en"
+}

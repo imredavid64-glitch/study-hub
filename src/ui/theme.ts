@@ -112,6 +112,8 @@ export function generateCSSVariables(): string {
       --transition-fast: ${themeTokens.transitions.fast};
       --transition-base: ${themeTokens.transitions.base};
       --transition-slow: ${themeTokens.transitions.slow};
+      --font-scale: 1;
+      --zIndex-toast: 300;
     }
     [data-theme="dark"] {
       --color-bg: ${dark.bg};
@@ -135,6 +137,77 @@ export function generateCSSVariables(): string {
     [data-font-size="sm"] { --font-scale: 0.875; }
     [data-font-size="md"] { --font-scale: 1; }
     [data-font-size="lg"] { --font-scale: 1.125; }
+    /* High contrast mode */
+    [data-high-contrast="true"] {
+      --color-bg: #000000;
+      --color-panel: #000000;
+      --color-card: #000000;
+      --color-border: #ffffff;
+      --color-text: #ffffff;
+      --color-muted: #cccccc;
+      --color-accent: #ffff00;
+      --color-accent-soft: #ffff00;
+      --color-danger: #ff0000;
+      --color-warning: #ffff00;
+      --color-success: #00ff00;
+    }
+    /* Dyslexia-friendly font */
+    [data-dyslexia-font="true"] {
+      --font-sans: 'OpenDyslexic', 'Comic Sans MS', 'Segoe UI', system-ui, sans-serif;
+    }
+    /* Reading tints */
+    [data-reading-tint="sepia"] { --color-bg: #f5ecd9; --color-panel: #f3e6ca; --color-card: #f3e6ca; --color-text: #3a2e1e; }
+    [data-reading-tint="yellow"] { --color-bg: #ffffe0; --color-panel: #fffacd; --color-card: #fffacd; --color-text: #3a3a1a; }
+    [data-reading-tint="blue"] { --color-bg: #e6f3ff; --color-panel: #e0eaff; --color-card: #e0eaff; --color-text: #1a3a5a; }
+    [data-reading-tint="none"] { --color-bg: #f4f5ed; --color-panel: #fffdf7; --color-card: #fffdf7; --color-text: #1f2b2b; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border-width: 0;
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.25s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-slide-in-from-right {
+      animation: slideInFromRight 0.2s ease-out forwards;
+    }
+    @keyframes slideInFromRight {
+      from { transform: translateX(20px); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .animate-slide-out-to-right {
+      animation: slideOutToRight 0.2s ease-in forwards;
+    }
+    @keyframes slideOutToRight {
+      from { transform: translateX(0); opacity: 1; }
+      to { transform: translateX(20px); opacity: 0; }
+    }
+    .animate-ping {
+      animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+    @keyframes ping {
+      75%, 100% {
+        transform: scale(2);
+        opacity: 0;
+      }
+    }
+    .animate-spin {
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
   `;
 }
 
@@ -161,4 +234,16 @@ export function applyDarkMode(dark: boolean): void {
 
 export function applyReducedMotion(reduced: boolean): void {
   document.body.classList.toggle('reduced-motion', reduced);
+}
+
+export function applyHighContrast(enabled: boolean): void {
+  document.documentElement.setAttribute('data-high-contrast', enabled ? 'true' : 'false');
+}
+
+export function applyDyslexiaFont(enabled: boolean): void {
+  document.documentElement.setAttribute('data-dyslexia-font', enabled ? 'true' : 'false');
+}
+
+export function applyReadingTint(tint: 'none' | 'sepia' | 'yellow' | 'blue'): void {
+  document.documentElement.setAttribute('data-reading-tint', tint);
 }

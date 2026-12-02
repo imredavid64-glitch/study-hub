@@ -16,7 +16,10 @@ export const TABS: readonly TabDefinition[] = [
   { id: 'notes', label: 'Notes', icon: 'file-text', order: 4 },
   { id: 'analytics', label: 'Analytics', icon: 'bar-chart', order: 5 },
   { id: 'ai-lab', label: 'AI Lab', icon: 'cpu', order: 6, advanced: true },
-  { id: 'settings', label: 'Settings', icon: 'settings', order: 7 },
+  { id: 'social', label: 'Social', icon: 'users', order: 7 },
+  { id: 'groups', label: 'Groups', icon: 'layout-grid', order: 8 },
+  { id: 'export', label: 'Export', icon: 'download', order: 9 },
+  { id: 'settings', label: 'Settings', icon: 'settings', order: 10 },
 ] as const;
 
 export type TabId = (typeof TABS)[number]['id'];
@@ -98,6 +101,35 @@ export const SM2_PARAMS = {
 
 export const DEFAULT_SESSION_MINUTES = 25;
 export const DEFAULT_BREAK_MINUTES = 5;
+
+// Forest / Virtual Tree Types
+export const TREE_SPECIES = [
+  { id: 'oak', name: 'Oak', emoji: '🌳', unlockHours: 0, growthMinutes: 25, xpReward: 50, coinsReward: 10 },
+  { id: 'pine', name: 'Pine', emoji: '🌲', unlockHours: 5, growthMinutes: 30, xpReward: 60, coinsReward: 15 },
+  { id: 'cherry', name: 'Cherry Blossom', emoji: '🌸', unlockHours: 15, growthMinutes: 35, xpReward: 80, coinsReward: 25 },
+  { id: 'willow', name: 'Willow', emoji: '🌿', unlockHours: 30, growthMinutes: 40, xpReward: 100, coinsReward: 40 },
+  { id: 'maple', name: 'Maple', emoji: '🍁', unlockHours: 50, growthMinutes: 45, xpReward: 120, coinsReward: 60 },
+  { id: 'bamboo', name: 'Bamboo', emoji: '🎋', unlockHours: 75, growthMinutes: 50, xpReward: 150, coinsReward: 80 },
+  { id: 'redwood', name: 'Redwood', emoji: '🌲', unlockHours: 100, growthMinutes: 60, xpReward: 200, coinsReward: 120 },
+  { id: 'bonsai', name: 'Bonsai', emoji: '🪴', unlockHours: 150, growthMinutes: 25, xpReward: 250, coinsReward: 200 },
+] as const;
+
+export type TreeSpeciesId = (typeof TREE_SPECIES)[number]['id'];
+
+export const AMBIENT_SOUNDS = [
+  { id: 'off', name: 'Off (Silent)', icon: 'volume-x' },
+  { id: 'rain', name: 'Soft Rain', icon: 'cloud-rain' },
+  { id: 'forest', name: 'Forest Ambience', icon: 'trees' },
+  { id: 'cafe', name: 'Coffee Shop', icon: 'coffee' },
+  { id: 'white-noise', name: 'White Noise', icon: 'radio' },
+  { id: 'binaural-beta', name: 'Focus (Beta 14-30Hz)', icon: 'brain' },
+  { id: 'binaural-alpha', name: 'Relax (Alpha 8-14Hz)', icon: 'moon' },
+  { id: 'binaural-theta', name: 'Deep Focus (Theta 4-8Hz)', icon: 'zap' },
+  { id: 'lofi', name: 'Lo-Fi Beats', icon: 'music' },
+  { id: 'waves', name: 'Ocean Waves', icon: 'waves' },
+] as const;
+
+export type AmbientSoundId = (typeof AMBIENT_SOUNDS)[number]['id'];
 
 export const ONBOARDING_STEPS = [
   { id: 'profile', title: 'Your Profile', description: 'Name, major, study goals' },

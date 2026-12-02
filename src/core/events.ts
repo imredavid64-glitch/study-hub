@@ -1,6 +1,6 @@
 import type { FeatureEvent } from './types.js';
 
-type EventHandler = (event: FeatureEvent) => void | Promise<void>;
+type EventHandler = (_event: FeatureEvent) => void | Promise<void>;
 
 class EventBus {
   private handlers: Map<string, Set<EventHandler>> = new Map();

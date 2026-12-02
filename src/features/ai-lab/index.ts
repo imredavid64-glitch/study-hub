@@ -26,6 +26,7 @@ export function aiLabFeature(): HTMLElement {
     <div id="voice-panel" class="hidden"></div>
     <div id="calculator-panel" class="hidden"></div>
     <div id="settings-panel" class="hidden"></div>
+    <div id="predictions-panel" class="hidden"></div>
   `;
 
   const tabsEl = container.querySelector('#ai-lab-tabs') as HTMLDivElement;
@@ -37,6 +38,7 @@ export function aiLabFeature(): HTMLElement {
     voice: container.querySelector('#voice-panel') as HTMLDivElement,
     calculator: container.querySelector('#calculator-panel') as HTMLDivElement,
     settings: container.querySelector('#settings-panel') as HTMLDivElement,
+    predictions: container.querySelector('#predictions-panel') as HTMLDivElement,
   };
 
   function render(): void {
@@ -49,6 +51,7 @@ export function aiLabFeature(): HTMLElement {
         { id: 'voice', label: 'Voice Mode', icon: 'mic' },
         { id: 'calculator', label: 'Calculator', icon: 'calculator' },
         { id: 'settings', label: 'AI Settings', icon: 'settings' },
+        { id: 'predictions', label: 'Weakness Predictions', icon: 'alert-triangle' },
       ],
       activeTab: 'feynman',
       onChange: switchPanel,
@@ -64,6 +67,7 @@ export function aiLabFeature(): HTMLElement {
     renderVoicePanel();
     renderCalculatorPanel();
     renderAISettingsPanel();
+    renderWeaknessPredictionsPanel();
   }
 
   function switchPanel(tab: string): void {
@@ -740,6 +744,46 @@ export function aiLabFeature(): HTMLElement {
           <p>• <strong>Testing Effect:</strong> Active retrieval priority enabled.</p>
           <p>• <strong>Metacognitive Calibration:</strong> Overconfidence tracking active.</p>
           <p>• <strong>Dual Coding:</strong> Visual schemas synchronized with textual cues.</p>
+        </div>
+      </div>
+    `;
+  }
+
+  // --- 8. WEAKNESS PREDICTIONS PANEL ---
+  function renderWeaknessPredictionsPanel(): void {
+    const predictions = state.getWeaknessPredictions();
+
+    const renderPrediction = (p: { subject: string; topic: string; riskLevel: 'low' | 'medium' | 'high'; confidence: number; recommendedAction: string }) => {
+      const color = p.riskLevel === 'high' ? 'var(--color-danger)' : p.riskLevel === 'medium' ? 'var(--color-warning)' : 'var(--color-success)';
+      const label = p.riskLevel === 'high' ? 'High Risk' : p.riskLevel === 'medium' ? 'Medium Risk' : 'Low Risk';
+      return `
+        <div class="card p-4">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <p class="font-bold text-base text-[var(--color-text)]">${p.subject}</p>
+              <p class="text-xs text-[var(--color-muted)]">${p.topic}</p>
+            </div>
+            <span class="px-2 py-0.5 rounded text-xs font-medium border border-[${color}] text-[${color}] bg-[${color}]/10">
+              ${label}
+            </span>
+          </div>
+          <div class="w-full bg-[var(--color-border)]/30 h-1.5 rounded-full mt-3 mb-2">
+            <div class="bg-[${color}] h-1.5 rounded-full" style="width: ${p.confidence}%"></div>
+          </div>
+          <p class="text-xs text-[var(--color-muted)] mb-2">Confidence: ${p.confidence}%</p>
+          <p class="text-sm text-[var(--color-text)]">${p.recommendedAction}</p>
+        </div>
+      `;
+    };
+
+    panels.predictions.innerHTML = `
+      <div class="card p-6 space-y-4">
+        <div class="card-header pb-2 border-b border-[var(--color-border)]">
+          <div class="card-title">Weakness Predictions</div>
+          <div class="card-description">Topics you may struggle with, based on session quality and flashcard performance</div>
+        </div>
+        <div class="card-content space-y-3">
+          ${predictions.length > 0 ? predictions.map(renderPrediction).join('') : '<p class="text-[var(--color-muted)] text-sm text-center">No predictions yet. Study some sessions to see weakness analysis.</p>'}
         </div>
       </div>
     `;

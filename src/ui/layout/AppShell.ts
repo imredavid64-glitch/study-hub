@@ -1,10 +1,11 @@
 import { state, subscribeToState } from '../../core/state.js';
-import { router } from '../../core/router.js';
+import { router } from './../../core/router.js';
 import { TABS } from '../../core/config.js';
 import { Avatar } from '../components/Avatar.js';
 import { Button, IconButton } from '../components/Button.js';
 import { Tabs } from '../components/Tabs.js';
 import { Badge } from '../components/Badge.js';
+import { OfflineIndicator, SyncStatus } from '../components/NewComponents.js';
 
 export function AppShell(): HTMLDivElement {
   const shell = document.createElement('div');
@@ -123,8 +124,8 @@ export function AppShell(): HTMLDivElement {
       const themeBtn = IconButton({
         icon: 'sun',
         onClick: () => {
-          settings.darkMode = !settings.darkMode;
-          state.updateSettings({ darkMode: settings.darkMode });
+          const current = state.getState().settings.darkMode;
+          state.updateSettings({ darkMode: !current });
         },
         'aria-label': 'Toggle theme',
         variant: 'ghost',
@@ -146,6 +147,16 @@ export function AppShell(): HTMLDivElement {
       });
 
       topbarActions.append(searchBtn, themeBtn, timerBtn);
+    }
+
+    // Sync / offline indicators
+    const { isOnline, syncStatus, lastSyncAt } = state.getState();
+    if (!isOnline) {
+      const offlineIndicator = OfflineIndicator({ isOnline: false });
+      topbarActions.appendChild(offlineIndicator);
+    } else if (syncStatus !== 'synced') {
+      const syncIndicator = SyncStatus({ status: syncStatus, lastSyncAt });
+      topbarActions.appendChild(syncIndicator);
     }
   }
 
