@@ -1,6 +1,6 @@
 import { state } from '../../core/state.js';
 import { Tabs } from '../../ui/components/Tabs.js';
-import { createIcons } from 'lucide';
+import { createIcons } from '../../ui/icons.js';
 import { Chart } from 'chart.js';
 
 export function analyticsFeature(): HTMLElement {

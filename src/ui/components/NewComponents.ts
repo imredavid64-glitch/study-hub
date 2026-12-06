@@ -52,7 +52,7 @@ export function ErrorBoundary({
   };
 
   function createIcons(): void {
-    container.querySelectorAll('i[data-lucide]').forEach(el => {
+    container.querySelectorAll<HTMLElement>('i[data-lucide]').forEach(el => {
       const name = el.getAttribute('data-lucide')!;
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${iconPath(name)}</svg>`;
       const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -111,7 +111,7 @@ export interface SyncStatusProps {
 
 export function SyncStatus({ status, lastSyncAt }: SyncStatusProps): HTMLDivElement {
   const el = document.createElement('div');
-  el.className = 'flex items-center gap-1.5 text-xs';
+  el.className = 'flex items-center gap-1.5 text-xs whitespace-nowrap';
 
   const statusConfig: Record<string, { icon: string; color: string; label: string }> = {
     synced: { icon: 'check-circle', color: 'text-[var(--color-success)]', label: 'Synced' },
@@ -124,7 +124,7 @@ export function SyncStatus({ status, lastSyncAt }: SyncStatusProps): HTMLDivElem
   el.innerHTML = `
     <i data-lucide="${cfg.icon}" class="w-3 h-3 ${cfg.color}"></i>
     <span class="${cfg.color}">${cfg.label}</span>
-    ${lastSyncAt ? `<span class="text-[var(--color-muted)]">• ${new Date(lastSyncAt).toLocaleTimeString()}</span>` : ''}
+    ${lastSyncAt ? `<span class="hidden sm:inline text-[var(--color-muted)]">• ${new Date(lastSyncAt).toLocaleTimeString()}</span>` : ''}
   `;
 
   return el;

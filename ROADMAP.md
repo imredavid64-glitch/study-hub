@@ -24,6 +24,16 @@
 - [ ] **Weakness Prediction** — Predict topics you'll struggle with before you encounter them
 - [ ] **Study Efficiency Scoring** — Per-session quality score based on focus, retention, confusion
 
+### Notebooks (source-grounded chat)
+- [x] **Notebooks MVP** — Sources (paste, TXT/MD, PDF, URL), BM25 retrieval, streaming cited answers, save to Notes
+- [x] **Study outputs** — Turn a notebook into a StudySet (flashcards, quiz, summary) with source links
+- [ ] **Embeddings retrieval** — Hybrid BM25 + vector search for paraphrased questions
+- [x] **Open Notebook adapter** — Optional self-hosted Open Notebook (REST) backend; verified against server source code
+- [x] **Audio overviews** — Two-host spoken summary (AI script, or extractive when offline) read with the browser's voices or optional server text-to-speech (OpenAI-compatible)
+- [x] **Mastery → Notebook** — Study items made from a notebook remember their closest source passage; a missed card shows it, with an on-demand grounded explanation
+- [x] **Make flashcards** — From a whole source, selected text or a cited passage: count and deck name, editable preview, saved as a normal set with passage links. Works offline (heuristic definitions, headings, cloze); uses AI when set up (validated, max 20, falls back offline). Optional multiple-choice options
+- [x] **Backup coverage** — Full backup/restore of IndexedDB (notebooks, sources, chats, sets, mastery, images…) from Settings and Export
+
 ### Advanced AI Tutor
 - [ ] **Multi-modal Tutoring** — Vision (diagram analysis) + Audio (pronunciation) + Text
 - [ ] **Socratic Mode** — Pure questioning, never gives answers directly

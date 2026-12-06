@@ -1,0 +1,547 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Colour, radius, shadow and font tokens are injected at runtime by
+   generateCSSVariables() in src/ui/theme.ts, so everything below reads them
+   instead of hard-coding a palette. */
+
+@layer base {
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Grid/flex children default to min-width:auto, so one long line or wide row
+     stretches the whole column past the viewport on phones. */
+  .grid > *,
+  .flex > * {
+    min-width: 0;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    background-color: var(--color-accent-soft);
+    color: var(--color-text);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+@layer base {
+  /* Tailwind's preflight makes every <svg> display:block, which stacks icons above their
+     labels in buttons. Lucide icons are inline glyphs. */
+  svg.lucide {
+    display: inline-block;
+    flex-shrink: 0;
+    vertical-align: -0.125em;
+  }
+
+  progress {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 8px;
+    border: 0;
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    background-color: var(--color-border);
+    color: var(--color-accent);
+  }
+
+  progress::-webkit-progress-bar {
+    background-color: var(--color-border);
+    border-radius: var(--radius-full);
+  }
+
+  progress::-webkit-progress-value {
+    background-color: var(--color-accent);
+    border-radius: var(--radius-full);
+  }
+
+  progress::-moz-progress-bar {
+    background-color: var(--color-accent);
+    border-radius: var(--radius-full);
+  }
+}
+
+@layer components {
+  .card {
+    background-color: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .card-header {
+    padding: 20px 20px 0;
+  }
+
+  .card-title {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--color-text);
+  }
+
+  .card-description {
+    margin-top: 4px;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--color-muted);
+  }
+
+  .card-content {
+    padding: 20px;
+  }
+
+  .card-footer {
+    padding: 0 20px 20px;
+  }
+
+  .btn-primary,
+  .btn-secondary,
+  .btn-ghost,
+  .btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: pointer;
+    transition:
+      background-color var(--transition-base),
+      border-color var(--transition-base),
+      color var(--transition-base),
+      opacity var(--transition-base);
+  }
+
+  .btn-primary {
+    background-color: var(--color-accent);
+    color: #ffffff;
+  }
+
+  .btn-primary:hover {
+    opacity: 0.9;
+  }
+
+  .btn-secondary {
+    background-color: var(--color-panel);
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
+
+  .btn-secondary:hover {
+    background-color: var(--color-accent-soft);
+  }
+
+  .btn-ghost {
+    background-color: transparent;
+    color: var(--color-muted);
+  }
+
+  .btn-ghost:hover {
+    background-color: var(--color-accent-soft);
+    color: var(--color-text);
+  }
+
+  .btn-danger {
+    background-color: var(--color-danger);
+    color: #ffffff;
+  }
+
+  .btn-danger:hover {
+    opacity: 0.9;
+  }
+
+  .btn-primary:disabled,
+  .btn-secondary:disabled,
+  .btn-ghost:disabled,
+  .btn-danger:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .btn-sm {
+    padding: 6px 10px;
+    font-size: 0.75rem;
+    border-radius: var(--radius-sm);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-full);
+    background-color: var(--color-panel);
+    color: var(--color-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+
+  .badge-accent {
+    background-color: var(--color-accent-soft);
+    border-color: transparent;
+    color: var(--color-accent);
+  }
+
+  .badge-success {
+    background-color: color-mix(in srgb, var(--color-success) 15%, transparent);
+    border-color: transparent;
+    color: var(--color-success);
+  }
+
+  .badge-warning {
+    background-color: color-mix(in srgb, var(--color-warning) 15%, transparent);
+    border-color: transparent;
+    color: var(--color-warning);
+  }
+
+  .badge-sm {
+    padding: 0 6px;
+    font-size: 0.6875rem;
+  }
+}
+
+/* ---------- Components referenced from markup but previously undefined ----------
+   Plain CSS (not @layer) on purpose: some of these class names are built dynamically,
+   e.g. badge-, which Tailwind's content scan can't see and would purge. */
+
+.toggle-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background-color: var(--color-border);
+  cursor: pointer;
+  transition: background-color var(--transition-base), border-color var(--transition-base);
+}
+
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  background-color: #ffffff;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--transition-base);
+}
+
+.toggle-switch.active {
+  background-color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.toggle-switch.active::after {
+  transform: translateX(20px);
+}
+
+.badge-high,
+.badge-medium,
+.badge-low,
+.badge-info,
+.badge-danger {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.badge-high,
+.badge-danger {
+  background-color: color-mix(in srgb, var(--color-danger) 15%, transparent);
+  color: var(--color-danger);
+}
+
+.badge-medium {
+  background-color: color-mix(in srgb, var(--color-warning) 22%, transparent);
+  color: var(--color-text);
+}
+
+.badge-low,
+.badge-info {
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+@keyframes sh-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sh-slide-in-right {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes sh-slide-out-right {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(20px); }
+}
+
+.animate-fade-in { animation: sh-fade-in 0.25s ease-out both; }
+.animate-slide-in-from-right { animation: sh-slide-in-right 0.2s ease-out both; }
+.animate-slide-out-to-right { animation: sh-slide-out-right 0.2s ease-in both; }
+
+/* First-run onboarding is a focused flow: no sidebar or top bar to wander into. */
+body.onboarding #sidebar,
+body.onboarding #sidebar-overlay,
+body.onboarding #topbar {
+  display: none !important;
+}
+
+body.onboarding #shell-body {
+  margin-left: 0 !important;
+}
+
+/* ---------- Accessibility ---------- */
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 1000;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-accent);
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 16px;
+}
+
+/* Settings > Reduced Motion (the OS-level preference is handled in theme.ts) */
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ---------- Print (notes & practice papers) ---------- */
+
+#print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 1.5cm;
+  }
+
+  body > *:not(#print-root) {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+    color: #000;
+    background: #fff;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 11pt;
+    line-height: 1.5;
+  }
+
+  #print-root .print-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 2px solid #000;
+    padding-bottom: 6pt;
+    margin-bottom: 10pt;
+  }
+
+  #print-root .print-head h1 {
+    font-size: 16pt;
+    margin: 0 0 2pt;
+  }
+
+  #print-root .print-meta {
+    font-size: 9pt;
+    color: #333;
+    margin: 0;
+  }
+
+  #print-root .print-lines {
+    font-size: 10pt;
+    margin: 0 0 10pt;
+  }
+
+  #print-root .print-instructions {
+    font-size: 9.5pt;
+    font-style: italic;
+    margin: 0 0 10pt;
+  }
+
+  #print-root .print-pre {
+    white-space: pre-wrap;
+    font-family: inherit;
+  }
+
+  #print-root .print-questions {
+    padding-left: 18pt;
+  }
+
+  #print-root .print-question {
+    margin-bottom: 14pt;
+    break-inside: avoid;
+  }
+
+  #print-root .print-q-text {
+    margin: 0 0 4pt;
+    font-weight: 600;
+  }
+
+  #print-root .print-options {
+    list-style: none;
+    padding-left: 14pt;
+    margin: 0 0 4pt;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2pt 12pt;
+  }
+
+  #print-root .print-answer-space {
+    font-size: 9pt;
+    margin: 4pt 0 0;
+  }
+
+  #print-root .print-answer-lines span {
+    display: block;
+    border-bottom: 1px solid #444;
+    height: 16pt;
+  }
+
+  #print-root .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 8pt;
+  }
+
+  #print-root .print-table th,
+  #print-root .print-table td {
+    border: 1px solid #444;
+    padding: 5pt 6pt;
+    vertical-align: top;
+    text-align: left;
+  }
+
+  #print-root .print-cornell .print-col-cues {
+    width: 30%;
+  }
+
+  #print-root .print-summary {
+    border: 1px solid #444;
+    padding: 6pt;
+    margin-bottom: 8pt;
+  }
+
+  #print-root .print-list {
+    padding-left: 18pt;
+  }
+
+  #print-root .print-boxes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8pt;
+  }
+
+  #print-root .print-box {
+    border: 1px solid #444;
+    padding: 6pt;
+    break-inside: avoid;
+  }
+
+  #print-root .print-topic {
+    font-size: 12pt;
+  }
+
+  #print-root .print-answers {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  #print-root .print-answers h2 {
+    font-size: 14pt;
+    border-bottom: 1px solid #000;
+    padding-bottom: 4pt;
+  }
+
+  #print-root .print-answers-list {
+    padding-left: 18pt;
+    columns: 2;
+  }
+
+  #print-root .print-foot {
+    margin-top: 14pt;
+    padding-top: 4pt;
+    border-top: 1px solid #999;
+    font-size: 8.5pt;
+    color: #555;
+  }
+}
+
+/* ---------- Notebooks: citation chips in grounded answers ---------- */
+
+.nb-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  margin: 0 0.1rem;
+  padding: 0 0.3rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: 0.1em;
+  cursor: pointer;
+  transition: background-color var(--transition-base), color var(--transition-base);
+}
+
+.nb-cite:hover,
+.nb-cite:focus-visible {
+  background-color: var(--color-accent);
+  color: #ffffff;
+}

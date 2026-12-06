@@ -3,7 +3,7 @@ import type {
   StudySession, Note, Deck, Flashcard, CalibrationEntry, Group, SharedSession,
   KnowledgeNode, WeaknessPrediction, Quiz, QuizAttempt, MockTest, RecallSession
 } from './types.js';
-import { STORAGE_KEYS, DEFAULT_SESSION_MINUTES, DEFAULT_BREAK_MINUTES, TabId } from './config.js';
+import { STORAGE_KEYS, DEFAULT_SESSION_MINUTES, DEFAULT_BREAK_MINUTES, TabId, TABS } from './config.js';
 import { eventBus, createEvent } from './events.js';
 
 const DATA_VERSION = 2;
@@ -352,7 +352,7 @@ class StateManager {
   }
 
   private isValidTab(tab: string): tab is TabId {
-    return ['today', 'plan', 'learn', 'notes', 'analytics', 'ai-lab', 'settings'].includes(tab);
+    return TABS.some(t => t.id === tab);
   }
 
   private setupOnlineListener(): void {

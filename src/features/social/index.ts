@@ -2,7 +2,7 @@ import { state } from '../../core/state.js';
 import { Input } from '../../ui/components/Input.js';
 import { Tabs } from '../../ui/components/Tabs.js';
 import { toastSuccess, toastError } from '../../ui/components/Toast.js';
-import { createIcons } from 'lucide';
+import { createIcons } from '../../ui/icons.js';
 import type { Group } from '../../core/types.js';
 
 export function socialFeature(): HTMLElement {
@@ -202,7 +202,7 @@ export function socialFeature(): HTMLElement {
         </div>
       `).join('');
 
-      list.querySelectorAll('[data-mate]').forEach(btn => {
+      list.querySelectorAll<HTMLElement>('[data-mate]').forEach(btn => {
         btn.addEventListener('click', () => {
           const name = btn.getAttribute('data-mate')!;
           toastSuccess(`Connection request sent to ${name}`);

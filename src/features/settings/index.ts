@@ -4,8 +4,10 @@ import { Input, Select, Textarea } from '../../ui/components/Input.js';
 import { Tabs } from '../../ui/components/Tabs.js';
 import { Avatar } from '../../ui/components/Avatar.js';
 import { THEMES, DENSITIES } from '../../core/config.js';
-import { toastSuccess, toastError } from '../../ui/components/Toast.js';
+import { toastSuccess } from '../../ui/components/Toast.js';
 import { questionBank } from '../../services/questionBank.js';
+import { clearAllCollections } from '../../core/backup.js';
+import { downloadFullBackup, restoreFromFile } from '../../ui/backupFlow.js';
 
 export function settingsFeature(): HTMLElement {
   const container = document.createElement('div');
@@ -46,7 +48,7 @@ export function settingsFeature(): HTMLElement {
         { id: 'appearance', label: 'Appearance', icon: 'palette' },
         { id: 'study', label: 'Study', icon: 'timer' },
         { id: 'ai', label: 'AI', icon: 'cpu' },
-        { id: 'data', label: 'Data & Sync', icon: 'database' },
+        { id: 'data', label: 'Data & Backup', icon: 'database' },
         { id: 'about', label: 'About', icon: 'info' },
       ],
       activeTab: 'profile',
@@ -80,7 +82,7 @@ export function settingsFeature(): HTMLElement {
         </div>
         <div class="card-content">
           <div class="flex items-center gap-4 mb-6">
-            ${Avatar({ name: user?.name || 'Scholar', size: 'xl', src: user ? undefined : undefined })}
+            ${Avatar({ name: user?.name || 'Scholar', size: 'xl' }).outerHTML}
             <button id="change-avatar" class="btn-secondary btn-sm">Change Photo</button>
           </div>
           <form id="profile-form" class="space-y-4">
@@ -224,20 +226,20 @@ export function settingsFeature(): HTMLElement {
       </div>
     `;
 
-    panels.appearance.querySelectorAll('.theme-option').forEach(btn => {
+    panels.appearance.querySelectorAll<HTMLElement>('.theme-option').forEach(btn => {
       btn.addEventListener('click', () => {
         const theme = btn.getAttribute('data-theme')!;
         state.updateSettings({ theme: theme as any });
-        document.querySelectorAll('.theme-option').forEach(b => b.classList.remove('border-[var(--color-accent)]', 'bg-[var(--color-accent-soft)]'));
+        document.querySelectorAll<HTMLElement>('.theme-option').forEach(b => b.classList.remove('border-[var(--color-accent)]', 'bg-[var(--color-accent-soft)]'));
         btn.classList.add('border-[var(--color-accent)]', 'bg-[var(--color-accent-soft)]');
       });
     });
 
-    panels.appearance.querySelectorAll('.density-option').forEach(btn => {
+    panels.appearance.querySelectorAll<HTMLElement>('.density-option').forEach(btn => {
       btn.addEventListener('click', () => {
         const density = btn.getAttribute('data-density')!;
         state.updateSettings({ density: density as any });
-        document.querySelectorAll('.density-option').forEach(b => b.classList.remove('border-[var(--color-accent)]', 'bg-[var(--color-accent-soft)]'));
+        document.querySelectorAll<HTMLElement>('.density-option').forEach(b => b.classList.remove('border-[var(--color-accent)]', 'bg-[var(--color-accent-soft)]'));
         btn.classList.add('border-[var(--color-accent)]', 'bg-[var(--color-accent-soft)]');
       });
     });
@@ -392,6 +394,7 @@ export function settingsFeature(): HTMLElement {
   }
 
   function renderAIPanel(): void {
+    const { settings } = state.getState();
     panels.ai.innerHTML = `
       <div class="card">
         <div class="card-header">
@@ -402,35 +405,109 @@ export function settingsFeature(): HTMLElement {
           <button id="open-ai-lab" class="btn-primary" data-lucide="external-link">Open AI Lab</button>
         </div>
       </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Open Notebook (Self-Hosted)</div>
+          <div class="card-description">Connect to your own Open Notebook instance for cloud sync and advanced features</div>
+        </div>
+        <div class="card-content space-y-4">
+          <form id="open-notebook-form" class="space-y-4">
+            ${Input({
+              label: 'Open Notebook URL',
+              value: settings.openNotebookUrl || '',
+              placeholder: 'http://localhost:5055',
+              id: 'open-notebook-url',
+            })}
+            ${Input({
+              label: 'API Key (Optional)',
+              value: settings.openNotebookApiKey || '',
+              placeholder: 'Bearer token if required',
+              type: 'password',
+              id: 'open-notebook-api-key',
+            })}
+            <div class="flex items-center gap-2">
+              <button id="test-open-notebook" class="btn-secondary btn-sm" data-lucide="wifi">Test Connection</button>
+              <span id="open-notebook-status" class="text-sm text-[var(--color-muted)]"></span>
+            </div>
+          </form>
+        </div>
+      </div>
     `;
+
     panels.ai.querySelector('#open-ai-lab')?.addEventListener('click', () => {
       router.navigate('ai-lab');
+    });
+
+    panels.ai.querySelector('#test-open-notebook')?.addEventListener('click', async () => {
+      const btn = panels.ai.querySelector('#test-open-notebook') as HTMLButtonElement;
+      const statusEl = panels.ai.querySelector('#open-notebook-status') as HTMLElement;
+      const urlInput = panels.ai.querySelector('#open-notebook-url') as HTMLInputElement;
+
+      btn.disabled = true;
+      btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> Testing...';
+      statusEl.textContent = '';
+
+      try {
+        const { isReachable } = await import('../../features/notebooks/openNotebookAdapter.js');
+        const reachable = await isReachable({ baseUrl: urlInput.value.trim() || undefined });
+        if (reachable) {
+          statusEl.textContent = '✓ Connected successfully';
+          statusEl.className = 'text-sm text-green-600';
+        } else {
+          statusEl.textContent = '✗ Could not reach Open Notebook';
+          statusEl.className = 'text-sm text-red-600';
+        }
+      } catch (e) {
+        statusEl.textContent = `✗ Error: ${e instanceof Error ? e.message : 'Unknown'}`;
+        statusEl.className = 'text-sm text-red-600';
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="wifi" class="w-4 h-4"></i> Test Connection';
+        // Re-render icons
+        if ((window as any).lucide) (window as any).lucide.createIcons();
+      }
+    });
+
+    panels.ai.querySelector('#open-notebook-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const url = (panels.ai.querySelector('#open-notebook-url') as HTMLInputElement).value;
+      const key = (panels.ai.querySelector('#open-notebook-api-key') as HTMLInputElement).value;
+      state.updateSettings({
+        openNotebookUrl: url || undefined,
+        openNotebookApiKey: key || undefined,
+      });
+      toastSuccess('Open Notebook settings saved!');
     });
   }
 
   function renderDataPanel(): void {
-    const { settings, syncStatus } = state.getState();
+    const { settings } = state.getState();
     const cacheStats = questionBank.getCacheStats();
     panels.data.innerHTML = `
       <div class="card">
         <div class="card-header">
-          <div class="card-title">Data Sync</div>
-          <div class="card-description">Choose where your data lives</div>
+          <div class="card-title">Backup &amp; Transfer</div>
+          <div class="card-description">Your data is stored on this device</div>
         </div>
         <div class="card-content space-y-4">
           <div class="flex items-center justify-between">
             <div>
-              <p class="font-medium">Sync Mode</p>
-              <p class="text-sm text-[var(--color-muted)]">${settings.dataSync === 'cloud' ? 'Cloud (Convex)' : 'Local only'}</p>
+              <p class="font-medium">Storage</p>
+              <p class="text-sm text-[var(--color-muted)]">Local only (this browser)</p>
             </div>
-            <span class="badge ${syncStatus === 'synced' ? 'badge-success' : syncStatus === 'syncing' ? 'badge-info' : 'badge-warning'}">${syncStatus}</span>
+            <span class="badge badge-info">Local</span>
           </div>
+          <p class="text-sm text-[var(--color-muted)] p-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-panel)]">
+            Automatic cross-device sync is not available: it needs a server account, which Study Hub does not have.
+            To move to another device or keep a safe copy, back up here and restore on the other device.
+          </p>
           <div class="grid gap-3 sm:grid-cols-2">
-            <button id="sync-now" class="btn-secondary" data-lucide="refresh-cw">Sync Now</button>
-            <button id="export-data" class="btn-secondary" data-lucide="download">Export JSON</button>
+            <button id="export-data" class="btn-primary" data-lucide="download">Back up everything</button>
+            <button id="import-data" class="btn-secondary" data-lucide="upload">Restore backup</button>
           </div>
-          <button id="import-data" class="btn-ghost" data-lucide="upload">Import JSON</button>
-          <input type="file" id="import-file" accept=".json" class="hidden" />
+          <p class="text-xs text-[var(--color-muted)]">A backup includes goals, tasks, notes, flashcards, study sets, mastery, notebooks (sources and chats), images, workspace and learning paths. Notebook search embeddings are rebuilt automatically after a restore.</p>
+          <input type="file" id="import-file" accept=".json,application/json" class="hidden" />
         </div>
       </div>
 
@@ -490,72 +567,28 @@ export function settingsFeature(): HTMLElement {
       </div>
     `;
 
-    panels.data.querySelector('#sync-now')?.addEventListener('click', () => {
-      state.setSyncStatus('syncing');
-      setTimeout(() => {
-        state.setSyncStatus('synced');
-        toastSuccess('Data synced!');
-      }, 1000);
-    });
-
     panels.data.querySelector('#export-data')?.addEventListener('click', () => {
-      const currentState = state.getState();
-      const data = {
-        user: currentState.user,
-        settings: currentState.settings,
-        goals: currentState.goals,
-        tasks: currentState.tasks,
-        sessions: currentState.sessions,
-        notes: currentState.notes,
-        decks: currentState.decks,
-        flashcards: currentState.flashcards,
-      };
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `studyhub-backup-${new Date().toISOString().split('T')[0]}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toastSuccess('Complete study data exported!');
+      void downloadFullBackup();
     });
 
     panels.data.querySelector('#import-data')?.addEventListener('click', () => {
       (panels.data.querySelector('#import-file') as HTMLInputElement).click();
     });
 
-    panels.data.querySelector('#import-file')?.addEventListener('change', (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          try {
-            const data = JSON.parse(ev.target?.result as string);
-            if (data.user) state.setUser(data.user);
-            if (data.settings) state.updateSettings(data.settings);
-            if (data.goals) {
-              data.goals.forEach((g: any) => state.addGoal(g));
-            }
-            if (data.tasks) {
-              data.tasks.forEach((t: any) => state.addTask(t));
-            }
-            if (data.notes) {
-              data.notes.forEach((n: any) => state.addNote(n));
-            }
-            toastSuccess('All study data imported successfully!');
-          } catch {
-            toastError('Invalid backup file');
-          }
-        };
-        reader.readAsText(file);
-      }
+    panels.data.querySelector('#import-file')?.addEventListener('change', async (e) => {
+      const input = e.target as HTMLInputElement;
+      const file = input.files?.[0];
+      if (file) await restoreFromFile(file);
+      input.value = '';
     });
 
     panels.data.querySelector('#reset-data')?.addEventListener('click', () => {
-      if (confirm('Are you sure? This will delete ALL your data permanently.')) {
+      if (confirm('Are you sure? This will delete ALL your data permanently — including notebooks, study sets and images.')) {
         state.reset();
-        toastSuccess('All data reset');
-        setTimeout(() => location.reload(), 1000);
+        void clearAllCollections().finally(() => {
+          toastSuccess('All data reset');
+          setTimeout(() => location.reload(), 1000);
+        });
       }
     });
 

@@ -6,20 +6,45 @@ export interface TabDefinition {
   label: string;
   icon: string;
   order: number;
+  group: TabGroupId;
+  /** One-line description used in the top bar and the command palette. */
+  blurb: string;
   advanced?: boolean;
 }
 
+export const TAB_GROUPS = [
+  { id: 'home', label: 'Home' },
+  { id: 'study', label: 'Study' },
+  { id: 'courses', label: 'Courses' },
+  { id: 'create', label: 'Create' },
+  { id: 'insights', label: 'Insights' },
+  { id: 'community', label: 'Community' },
+  { id: 'system', label: 'System' },
+] as const;
+
+export type TabGroupId = (typeof TAB_GROUPS)[number]['id'];
+
 export const TABS: readonly TabDefinition[] = [
-  { id: 'today', label: 'Today', icon: 'sun', order: 1 },
-  { id: 'plan', label: 'Plan', icon: 'calendar', order: 2 },
-  { id: 'learn', label: 'Learn', icon: 'book-open', order: 3 },
-  { id: 'notes', label: 'Notes', icon: 'file-text', order: 4 },
-  { id: 'analytics', label: 'Analytics', icon: 'bar-chart', order: 5 },
-  { id: 'ai-lab', label: 'AI Lab', icon: 'cpu', order: 6, advanced: true },
-  { id: 'social', label: 'Social', icon: 'users', order: 7 },
-  { id: 'groups', label: 'Groups', icon: 'layout-grid', order: 8 },
-  { id: 'export', label: 'Export', icon: 'download', order: 9 },
-  { id: 'settings', label: 'Settings', icon: 'settings', order: 10 },
+  { id: 'today', label: 'Today', icon: 'sun', order: 1, group: 'home', blurb: 'Your daily focus' },
+  { id: 'plan', label: 'Plan', icon: 'calendar', order: 2, group: 'home', blurb: 'Goals & tasks' },
+  { id: 'learn', label: 'Learn', icon: 'book-open', order: 3, group: 'study', blurb: 'Cards, quizzes, recall, mocks, tutor' },
+  { id: 'library', label: 'Library', icon: 'library', order: 4, group: 'study', blurb: 'Your sets: text, images, code, anything' },
+  { id: 'mastery', label: 'Mastery', icon: 'brain-circuit', order: 5, group: 'study', blurb: 'Adaptive word-mastery for any content' },
+  { id: 'arcade', label: 'Arcade', icon: 'gamepad-2', order: 6, group: 'study', blurb: 'Live games, match, blast & more' },
+  { id: 'path', label: 'Paths', icon: 'route', order: 7, group: 'courses', blurb: 'Guided skill paths & daily lessons' },
+  { id: 'code', label: 'Code Quest', icon: 'terminal', order: 8, group: 'courses', blurb: 'Learn to code by building' },
+  { id: 'lab', label: 'Sim Lab', icon: 'flask-conical', order: 9, group: 'courses', blurb: 'Interactive simulations' },
+  { id: 'video', label: 'Video Lessons', icon: 'play-circle', order: 10, group: 'courses', blurb: 'Videos with built-in questions' },
+  { id: 'speak', label: 'Speak', icon: 'mic', order: 11, group: 'courses', blurb: 'Pronunciation & listening practice' },
+  { id: 'notes', label: 'Notes', icon: 'file-text', order: 12, group: 'create', blurb: 'Capture knowledge' },
+  { id: 'notebooks', label: 'Notebooks', icon: 'notebook-pen', order: 13, group: 'create', blurb: 'Chat with your own sources, with citations' },
+  { id: 'workspace', label: 'Workspace', icon: 'layout-dashboard', order: 14, group: 'create', blurb: 'Pages, calendar, sticky boards & whiteboard' },
+  { id: 'analytics', label: 'Analytics', icon: 'bar-chart', order: 15, group: 'insights', blurb: 'Insights & progress' },
+  { id: 'ai-lab', label: 'AI Lab', icon: 'cpu', order: 16, group: 'insights', blurb: 'AI experiments', advanced: true },
+  { id: 'social', label: 'Social', icon: 'users', order: 17, group: 'community', blurb: 'Friends & leaderboards' },
+  { id: 'groups', label: 'Groups', icon: 'layout-grid', order: 18, group: 'community', blurb: 'Study groups' },
+  { id: 'export', label: 'Export', icon: 'download', order: 19, group: 'system', blurb: 'Back up & move your data' },
+  { id: 'settings', label: 'Settings', icon: 'settings', order: 20, group: 'system', blurb: 'Preferences' },
 ] as const;
 
 export type TabId = (typeof TABS)[number]['id'];

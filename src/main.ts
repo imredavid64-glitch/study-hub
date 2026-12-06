@@ -1,20 +1,12 @@
+import './ui/styles.css';
 import { generateCSSVariables, applyTheme, applyDensity, applyDarkMode, applyFontSize, applyReducedMotion, applyHighContrast, applyDyslexiaFont, applyReadingTint } from './ui/theme.js';
 import { AppShell } from './ui/layout/AppShell.js';
 import { router } from './core/router.js';
 import { state } from './core/state.js';
 import { TABS, TabId } from './core/config.js';
-import { todayFeature } from './features/today/index.js';
-import { planFeature } from './features/plan/index.js';
-import { learnFeature } from './features/learn/index.js';
-import { notesFeature } from './features/notes/index.js';
-import { analyticsFeature } from './features/analytics/index.js';
-import { aiLabFeature } from './features/ai-lab/index.js';
-import { settingsFeature } from './features/settings/index.js';
+import { createIcons } from './ui/icons.js';
 import { onboardingFeature } from './features/onboarding/index.js';
-import { socialFeature } from './features/social/index.js';
-import { groupsFeature } from './features/groups/index.js';
-import { exportFeature } from './features/export/index.js';
-import { createIcons } from 'lucide';
+import { library } from './core/library.js';
 import { ErrorBoundary } from './ui/components/NewComponents.js';
 
 // Register service worker for PWA offline support
@@ -54,47 +46,50 @@ state.subscribe(() => {
 
 const mainContent = document.getElementById('main-content')!;
 
-function renderFeature(tabId: TabId): void {
-  mainContent.innerHTML = '';
+type FeatureLoader = () => Promise<HTMLElement>;
+
+/** Every tab is code-split: its module is only fetched when first visited. */
+const FEATURES: Record<string, FeatureLoader> = {
+  today: async () => (await import('./features/today/index.js')).todayFeature(),
+  plan: async () => (await import('./features/plan/index.js')).planFeature(),
+  learn: async () => (await import('./features/learn/index.js')).learnFeature(),
+  library: async () => (await import('./features/library/index.js')).libraryFeature(),
+  mastery: async () => (await import('./features/mastery/index.js')).masteryFeature(),
+  arcade: async () => (await import('./features/arcade/index.js')).arcadeFeature(),
+  path: async () => (await import('./features/path/index.js')).pathFeature(),
+  code: async () => (await import('./features/code/index.js')).codeFeature(),
+  lab: async () => (await import('./features/lab/index.js')).labFeature(),
+  video: async () => (await import('./features/video/index.js')).videoFeature(),
+  speak: async () => (await import('./features/speak/index.js')).speakFeature(),
+  notes: async () => (await import('./features/notes/index.js')).notesFeature(),
+  notebooks: async () => (await import('./features/notebooks/index.js')).notebooksFeature(),
+  workspace: async () => (await import('./features/workspace/index.js')).workspaceFeature(),
+  analytics: async () => (await import('./features/analytics/index.js')).analyticsFeature(),
+  'ai-lab': async () => (await import('./features/ai-lab/index.js')).aiLabFeature(),
+  social: async () => (await import('./features/social/index.js')).socialFeature(),
+  groups: async () => (await import('./features/groups/index.js')).groupsFeature(),
+  export: async () => (await import('./features/export/index.js')).exportFeature(),
+  settings: async () => (await import('./features/settings/index.js')).settingsFeature(),
+};
+
+let renderToken = 0;
+
+async function renderFeature(tabId: TabId): Promise<void> {
+  const token = ++renderToken;
+  const load = FEATURES[tabId] ?? FEATURES.today;
   let feature: HTMLElement;
-
-  switch (tabId) {
-    case 'today':
-      feature = todayFeature();
-      break;
-    case 'plan':
-      feature = planFeature();
-      break;
-    case 'learn':
-      feature = learnFeature();
-      break;
-    case 'notes':
-      feature = notesFeature();
-      break;
-    case 'analytics':
-      feature = analyticsFeature();
-      break;
-    case 'ai-lab':
-      feature = aiLabFeature();
-      break;
-    case 'social':
-      feature = socialFeature();
-      break;
-    case 'groups':
-      feature = groupsFeature();
-      break;
-    case 'export':
-      feature = exportFeature();
-      break;
-    case 'settings':
-      feature = settingsFeature();
-      break;
-    default:
-      feature = todayFeature();
+  try {
+    feature = await load();
+  } catch (err) {
+    console.error(`Failed to load "${tabId}"`, err);
+    feature = document.createElement('div');
+    feature.className = 'card p-6';
+    feature.textContent = 'This section failed to load. Check your connection and reload the page.';
   }
-
-  const wrapped = ErrorBoundary({ children: feature });
-  mainContent.appendChild(wrapped);
+  // A faster navigation may have superseded this one while the chunk loaded.
+  if (token !== renderToken) return;
+  mainContent.innerHTML = '';
+  mainContent.appendChild(ErrorBoundary({ children: feature }));
   createIcons();
 }
 
@@ -116,6 +111,8 @@ router.addAfterHook((tab) => {
   createIcons();
 });
 
+void library.ensureSeed();
+
 const savedTheme = state.getState().settings.theme;
 applyTheme(savedTheme);
 applyDensity(state.getState().settings.density);
@@ -136,10 +133,6 @@ if (onboardingStep < 3 && !user) {
 }
 
 document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-    e.preventDefault();
-    console.log('Open command palette');
-  }
   if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) {
     e.preventDefault();
     const index = parseInt(e.key, 10) - 1;

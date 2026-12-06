@@ -43,6 +43,8 @@ export interface UserSettings {
   dyslexiaFont: boolean;
   readingTint: 'none' | 'sepia' | 'yellow' | 'blue';
   contentApiUrl?: string;
+  openNotebookUrl?: string;
+  openNotebookApiKey?: string;
 }
 
 export interface UserModel {

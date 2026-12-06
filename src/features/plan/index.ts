@@ -3,7 +3,7 @@ import { Modal } from '../../ui/components/Modal.js';
 import { Input, Select, Textarea } from '../../ui/components/Input.js';
 import { Tabs } from '../../ui/components/Tabs.js';
 import { toastSuccess, toastError } from '../../ui/components/Toast.js';
-import { createIcons } from 'lucide';
+import { createIcons } from '../../ui/icons.js';
 import type { Task } from '../../core/types.js';
 
 export function planFeature(): HTMLElement {
@@ -119,7 +119,7 @@ export function planFeature(): HTMLElement {
 
     goalsPanel.querySelector('#new-goal-inner-btn')?.addEventListener('click', () => openGoalModal());
 
-    goalsPanel.querySelectorAll('[data-delete-goal]').forEach(btn => {
+    goalsPanel.querySelectorAll<HTMLElement>('[data-delete-goal]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const id = (e.currentTarget as HTMLElement).dataset.deleteGoal!;
         const goal = state.getState().goals.find(g => g.id === id);
@@ -131,7 +131,7 @@ export function planFeature(): HTMLElement {
       });
     });
 
-    goalsPanel.querySelectorAll('[data-update-progress]').forEach(btn => {
+    goalsPanel.querySelectorAll<HTMLElement>('[data-update-progress]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const target = e.currentTarget as HTMLElement;
         const id = target.dataset.updateProgress!;
@@ -174,7 +174,7 @@ export function planFeature(): HTMLElement {
 
     tasksPanel.querySelector('#add-task-btn')?.addEventListener('click', () => openTaskModal());
 
-    tasksPanel.querySelectorAll('[data-move-task]').forEach(btn => {
+    tasksPanel.querySelectorAll<HTMLElement>('[data-move-task]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const target = e.currentTarget as HTMLElement;
         const taskId = target.dataset.moveTask!;
@@ -185,7 +185,7 @@ export function planFeature(): HTMLElement {
       });
     });
 
-    tasksPanel.querySelectorAll('[data-delete-task]').forEach(btn => {
+    tasksPanel.querySelectorAll<HTMLElement>('[data-delete-task]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const taskId = (e.currentTarget as HTMLElement).dataset.deleteTask!;
         const task = state.getState().tasks.find(t => t.id === taskId);

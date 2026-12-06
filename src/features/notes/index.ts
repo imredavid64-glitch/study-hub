@@ -3,7 +3,7 @@ import { Input, Textarea, Select } from '../../ui/components/Input.js';
 import { Tabs } from '../../ui/components/Tabs.js';
 import { NOTE_STYLES } from '../../core/config.js';
 import { toastSuccess } from '../../ui/components/Toast.js';
-import { createIcons } from 'lucide';
+import { createIcons } from '../../ui/icons.js';
 import type { Note } from '../../core/types.js';
 
 function speak(text: string): void {
@@ -220,7 +220,7 @@ export function notesFeature(): HTMLElement {
           };
           break;
         case 'boxing':
-          const boxes = noteEditor.querySelectorAll('#boxing-container > div');
+          const boxes = noteEditor.querySelectorAll<HTMLElement>('#boxing-container > div');
           content.boxing = {
             boxes: Array.from(boxes).map((b, i) => ({
               id: 'box-' + i,
@@ -320,7 +320,7 @@ export function notesFeature(): HTMLElement {
       renderNotesList();
     });
 
-    notesList.querySelectorAll('[data-delete-note]').forEach(btn => {
+    notesList.querySelectorAll<HTMLElement>('[data-delete-note]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const id = (e.currentTarget as HTMLElement).dataset.deleteNote!;
         const note = state.getState().notes.find(n => n.id === id);
@@ -332,7 +332,7 @@ export function notesFeature(): HTMLElement {
       });
     });
 
-    notesList.querySelectorAll('[data-tts-note]').forEach(btn => {
+    notesList.querySelectorAll<HTMLElement>('[data-tts-note]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const id = (e.currentTarget as HTMLElement).dataset.ttsNote!;
         const note = state.getState().notes.find(n => n.id === id);

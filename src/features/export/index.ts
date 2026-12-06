@@ -1,7 +1,10 @@
 import { state } from '../../core/state.js';
 import { Tabs } from '../../ui/components/Tabs.js';
 import { toastSuccess, toastError } from '../../ui/components/Toast.js';
-import { createIcons } from 'lucide';
+import { esc } from '../../core/util.js';
+import { createIcons } from '../../ui/icons.js';
+import { clearAllCollections, describeCounts, inspectBackup, restoreBackup } from '../../core/backup.js';
+import { downloadFullBackup } from '../../ui/backupFlow.js';
 
 export function exportFeature(): HTMLElement {
   const container = document.createElement('div');
@@ -69,21 +72,17 @@ export function exportFeature(): HTMLElement {
         <div class="card-content space-y-4">
           <div class="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)]">
             <div class="flex justify-between items-center mb-3">
-              <span class="text-sm font-medium text-[var(--color-text)]">Data size</span>
+              <span class="text-sm font-medium text-[var(--color-text)]">Settings &amp; study records size</span>
               <span class="text-sm text-[var(--color-muted)] font-mono">${sizeKB} KB</span>
-            </div>
-            <div class="flex justify-between items-center mb-3">
-              <span class="text-sm font-medium text-[var(--color-text)]">Last exported</span>
-              <span class="text-sm text-[var(--color-muted)]">Just now</span>
             </div>
             <div class="flex justify-between items-center">
               <span class="text-sm font-medium text-[var(--color-text)]">Includes</span>
-              <span class="text-xs text-[var(--color-muted)]">Goals, tasks, sessions, notes, flashcards, quizzes, and more</span>
+              <span class="text-xs text-[var(--color-muted)] text-right">Everything: goals, tasks, notes, flashcards, study sets, mastery, notebooks, images, workspace</span>
             </div>
           </div>
           <div class="flex gap-3">
-            <button id="download-export" class="btn-primary flex-1" data-lucide="download">Download JSON</button>
-            <button id="copy-export" class="btn-secondary flex-1" data-lucide="clipboard">Copy to Clipboard</button>
+            <button id="download-export" class="btn-primary flex-1" data-lucide="download">Download Full Backup</button>
+            <button id="copy-export" class="btn-secondary flex-1" data-lucide="clipboard">Copy Records JSON</button>
           </div>
         </div>
       </div>
@@ -105,36 +104,27 @@ export function exportFeature(): HTMLElement {
               <div class="font-medium text-[var(--color-text)]">CSV (Tasks & Sessions)</div>
               <div class="text-xs text-[var(--color-muted)]">Spreadsheet-compatible export of tasks and study sessions</div>
             </div>
-            <button class="text-[var(--color-accent)] text-xs hover:underline">Export CSV</button>
+            <button id="export-csv" class="text-[var(--color-accent)] text-xs hover:underline">Export CSV</button>
           </div>
         </div>
       </div>
     `;
 
     exportPanel.querySelector('#download-export')?.addEventListener('click', () => {
-      const blob = new Blob([data], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `study-hub-export-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      toastSuccess('Data exported successfully');
+      void downloadFullBackup();
     });
 
     exportPanel.querySelector('#copy-export')?.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(data);
-        toastSuccess('Data copied to clipboard');
+        toastSuccess('Records copied (notebooks, study sets and images are only in the full backup)');
       } catch {
         toastError('Failed to copy to clipboard');
       }
     });
 
     // CSV export for tasks and sessions
-    exportPanel.querySelector('button:has-text("Export CSV")')?.addEventListener('click', () => {
+    exportPanel.querySelector('#export-csv')?.addEventListener('click', () => {
       const { tasks, sessions } = state.getState();
 
       const buildCsv = (headers: string[], rows: unknown[][]) => {
@@ -180,7 +170,7 @@ export function exportFeature(): HTMLElement {
       <div class="card">
         <div class="card-header">
           <div class="card-title">Import Data</div>
-          <div class="card-description">Restore study data from a previously exported JSON file</div>
+          <div class="card-description">Restore from a Study Hub backup (full backups and older exports both work)</div>
         </div>
         <div class="card-content space-y-4">
           <div class="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)]">
@@ -211,39 +201,28 @@ export function exportFeature(): HTMLElement {
       const reader = new FileReader();
       reader.onload = (ev) => {
         importData = ev.target?.result as string;
-        try {
-          const parsed = JSON.parse(importData);
+        const info = inspectBackup(importData);
+        if (info.kind !== 'invalid') {
           preview.innerHTML = `
             <div class="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)] space-y-3">
-              <div class="flex justify-between items-center">
+              <div class="flex justify-between items-center gap-3">
                 <span class="font-medium text-[var(--color-text)]">File:</span>
-                <span class="text-sm text-[var(--color-muted)] truncate max-w-xs">${file.name}</span>
+                <span class="text-sm text-[var(--color-muted)] truncate max-w-xs">${esc(file.name)}</span>
               </div>
-              <div class="flex justify-between items-center">
-                <span class="font-medium text-[var(--color-text)]">Version:</span>
-                <span class="text-sm text-[var(--color-muted)]">${parsed.version || 'unknown'}</span>
+              <div class="flex justify-between items-center gap-3">
+                <span class="font-medium text-[var(--color-text)]">Type:</span>
+                <span class="text-sm text-[var(--color-muted)]">${info.kind === 'full' ? 'Full backup' : 'Older export (records only — no notebooks, sets or images)'}</span>
               </div>
-              <div class="flex justify-between items-center">
-                <span class="font-medium text-[var(--color-text)]">Goals:</span>
-                <span class="text-sm text-[var(--color-muted)]">${Array.isArray(parsed.goals) ? parsed.goals.length : 0}</span>
+              <div class="flex justify-between items-center gap-3">
+                <span class="font-medium text-[var(--color-text)]">Contains:</span>
+                <span class="text-sm text-[var(--color-muted)] text-right">${esc(describeCounts(info.counts) || 'nothing')}</span>
               </div>
-              <div class="flex justify-between items-center">
-                <span class="font-medium text-[var(--color-text)]">Tasks:</span>
-                <span class="text-sm text-[var(--color-muted)]">${Array.isArray(parsed.tasks) ? parsed.tasks.length : 0}</span>
-              </div>
-              <div class="flex justify-between items-center">
-                <span class="font-medium text-[var(--color-text)]">Sessions:</span>
-                <span class="text-sm text-[var(--color-muted)]">${Array.isArray(parsed.sessions) ? parsed.sessions.length : 0}</span>
-              </div>
-              <div class="flex justify-between items-center">
-                <span class="font-medium text-[var(--color-text)]">Flashcards:</span>
-                <span class="text-sm text-[var(--color-muted)]">${Array.isArray(parsed.flashcards) ? parsed.flashcards.length : 0}</span>
-              </div>
+              <p class="text-xs text-[var(--color-muted)]">Restoring replaces the matching data on this device.</p>
             </div>
           `;
           actions.classList.remove('hidden');
-        } catch {
-          preview.innerHTML = `<div class="p-4 rounded-xl border border-[var(--color-danger)] bg-[var(--color-danger)]/10 text-[var(--color-danger)]">Invalid JSON file</div>`;
+        } else {
+          preview.innerHTML = `<div class="p-4 rounded-xl border border-[var(--color-danger)] bg-[var(--color-danger)]/10 text-[var(--color-danger)]">${esc(info.error ?? 'Not a Study Hub backup file')}</div>`;
           actions.classList.add('hidden');
           importData = null;
         }
@@ -251,17 +230,18 @@ export function exportFeature(): HTMLElement {
       reader.readAsText(file);
     });
 
-    importPanel.querySelector('#confirm-import')?.addEventListener('click', () => {
+    importPanel.querySelector('#confirm-import')?.addEventListener('click', async () => {
       if (!importData) return;
-      const result = state.importData(importData);
-      if (result.success) {
-        toastSuccess('Data imported successfully');
+      const result = await restoreBackup(importData, { mode: 'replace' });
+      if (result.ok) {
+        toastSuccess('Data restored — reloading…');
+        setTimeout(() => location.reload(), 900);
         fileInput.value = '';
         preview.innerHTML = '';
         actions.classList.add('hidden');
         importData = null;
       } else {
-        toastError(result.error || 'Import failed');
+        toastError(result.error || 'Restore failed');
       }
     });
 
@@ -274,9 +254,7 @@ export function exportFeature(): HTMLElement {
   }
 
   function renderBackupPanel(): void {
-    const { syncStatus, lastSyncAt } = state.getState();
-
-    backupPanel.innerHTML = `
+        backupPanel.innerHTML = `
       <div class="card">
         <div class="card-header">
           <div class="card-title">Automatic Backup</div>
@@ -293,16 +271,16 @@ export function exportFeature(): HTMLElement {
           <div class="flex items-center justify-between p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)]">
             <div>
               <div class="font-medium text-[var(--color-text)]">Cloud Sync</div>
-              <div class="text-xs text-[var(--color-muted)]">Sync across devices via Supabase</div>
+              <div class="text-xs text-[var(--color-muted)]">Syncing between devices needs a server account, which Study Hub doesn't have</div>
             </div>
-            <span class="text-xs font-mono">${syncStatus === 'synced' ? 'Connected' : syncStatus === 'syncing' ? 'Syncing...' : 'Not configured'}</span>
+            <span class="text-xs font-mono">Not available</span>
           </div>
           <div class="flex items-center justify-between p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)]">
             <div>
-              <div class="font-medium text-[var(--color-text)]">Last Sync</div>
-              <div class="text-xs text-[var(--color-muted)]">${lastSyncAt ? new Date(lastSyncAt).toLocaleString() : 'Never'}</div>
+              <div class="font-medium text-[var(--color-text)]">Move to another device</div>
+              <div class="text-xs text-[var(--color-muted)]">Download a full backup, then restore it on the other device</div>
             </div>
-            <button id="sync-now-btn" class="btn-primary btn-sm px-4 py-2" data-lucide="refresh-cw">Sync Now</button>
+            <button id="backup-now-btn" class="btn-primary btn-sm px-4 py-2" data-lucide="download">Back up now</button>
           </div>
         </div>
       </div>
@@ -323,24 +301,15 @@ export function exportFeature(): HTMLElement {
       </div>
     `;
 
-    backupPanel.querySelector('#sync-now-btn')?.addEventListener('click', () => {
-      const btn = backupPanel.querySelector('#sync-now-btn') as HTMLButtonElement;
-      const original = btn.innerHTML;
-      btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin mr-2"></i>Syncing...';
-      createIcons();
-      setTimeout(() => {
-        btn.innerHTML = original;
-        createIcons();
-        toastSuccess('Sync complete');
-        state.setSyncStatus('synced');
-      }, 1500);
+    backupPanel.querySelector('#backup-now-btn')?.addEventListener('click', () => {
+      void downloadFullBackup();
     });
 
     backupPanel.querySelector('#delete-all-data')?.addEventListener('click', () => {
       if (!confirm('Are you sure? This will permanently delete all your study data and cannot be undone.')) return;
       if (!confirm('This action is irreversible. All goals, tasks, notes, flashcards, and progress will be lost.')) return;
       state.reset();
-      toastSuccess('All data deleted');
+      void clearAllCollections().finally(() => toastSuccess('All data deleted'));
     });
   }
 

@@ -2,7 +2,7 @@ import { Input, Select, Textarea } from '../../ui/components/Input.js';
 import { Tabs } from '../../ui/components/Tabs.js';
 import { toastSuccess, toastError } from '../../ui/components/Toast.js';
 import { state } from '../../core/state.js';
-import { createIcons } from 'lucide';
+import { createIcons } from '../../ui/icons.js';
 
 export function aiLabFeature(): HTMLElement {
   const container = document.createElement('div');
@@ -280,7 +280,7 @@ export function aiLabFeature(): HTMLElement {
         renderActiveDiagram();
       });
 
-      panels.occlusion.querySelectorAll('[data-occlusion-id]').forEach(btn => {
+      panels.occlusion.querySelectorAll<HTMLElement>('[data-occlusion-id]').forEach(btn => {
         btn.addEventListener('click', (e) => {
           const id = (e.currentTarget as HTMLElement).dataset.occlusionId!;
           if (!revealedLabels.has(id)) {
@@ -688,15 +688,15 @@ export function aiLabFeature(): HTMLElement {
       ['log', 'ln', 'π', 'e'],
     ];
 
-    const containerEl = document.getElementById('calc-buttons')!;
+    const containerEl = panels.calculator.querySelector<HTMLElement>('#calc-buttons')!;
     containerEl.innerHTML = buttons.map(row => row.map(btn => `
       <button class="calc-btn p-3 rounded-xl bg-[var(--color-panel)] border border-[var(--color-border)] text-[var(--color-text)] font-semibold hover:bg-[var(--color-accent-soft)] hover:border-[var(--color-accent)] active:scale-95 transition-all text-sm" data-value="${btn}">${btn}</button>
     `).join('')).join('');
 
-    const display = document.getElementById('calc-display') as HTMLInputElement;
+    const display = panels.calculator.querySelector<HTMLInputElement>('#calc-display')!;
     let expression = '';
 
-    containerEl.querySelectorAll('.calc-btn').forEach(btn => {
+    containerEl.querySelectorAll<HTMLElement>('.calc-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const value = btn.getAttribute('data-value')!;
         if (value === 'C') {

@@ -1,9 +1,9 @@
 import { state, subscribeToState } from '../../core/state.js';
 import { router } from './../../core/router.js';
-import { TABS } from '../../core/config.js';
+import { TABS, TAB_GROUPS } from '../../core/config.js';
 import { Avatar } from '../components/Avatar.js';
 import { Button, IconButton } from '../components/Button.js';
-import { Tabs } from '../components/Tabs.js';
+import { createIcons } from '../icons.js';
 import { Badge } from '../components/Badge.js';
 import { OfflineIndicator, SyncStatus } from '../components/NewComponents.js';
 
@@ -34,16 +34,16 @@ export function AppShell(): HTMLDivElement {
     <div class="flex-1 flex flex-col min-w-0 lg:ml-64">
       <header id="topbar" class="sticky top-0 z-30 bg-[var(--color-panel)]/80 backdrop-blur-md border-b border-[var(--color-border)]">
         <div class="flex items-center justify-between h-16 px-4 lg:px-6">
-          <div class="flex items-center gap-4">
+          <div class="flex items-center gap-4 min-w-0">
             <button id="mobile-menu-btn" class="lg:hidden p-2 rounded-lg text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-border)] transition-colors" aria-label="Toggle menu">
               <i data-lucide="menu" class="w-6 h-6"></i>
             </button>
-            <div>
-              <h2 id="page-title" class="text-lg font-semibold text-[var(--color-text)]">Today</h2>
-              <p id="page-subtitle" class="text-xs text-[var(--color-muted)]"></p>
+            <div class="min-w-0">
+              <h2 id="page-title" class="text-lg font-semibold text-[var(--color-text)] truncate">Today</h2>
+              <p id="page-subtitle" class="text-xs text-[var(--color-muted)] truncate"></p>
             </div>
           </div>
-          <div class="flex items-center gap-2" id="topbar-actions"></div>
+          <div class="flex items-center gap-2 shrink-0" id="topbar-actions"></div>
         </div>
       </header>
       <main id="main-content" class="flex-1 overflow-y-auto p-4 lg:p-6" role="main"></main>
@@ -63,28 +63,32 @@ export function AppShell(): HTMLDivElement {
 
   function renderNav(): void {
     const currentTab = state.getState().currentTab;
-    const visibleTabs = TABS.filter(t => !t.advanced || state.getState().settings.dataSync === 'cloud');
+    const showAdvanced = state.getState().settings.dataSync === 'cloud';
+    const visibleTabs = TABS.filter(t => !t.advanced || showAdvanced || t.id === currentTab);
 
-    const tabsConfig = visibleTabs.map(t => ({
-      id: t.id,
-      label: t.label,
-      icon: t.icon,
-      badge: t.id === 'learn' ? getLearnBadge() : undefined,
-    }));
+    navTabs.innerHTML = TAB_GROUPS.map(group => {
+      const tabs = visibleTabs.filter(t => t.group === group.id);
+      if (!tabs.length) return '';
+      return `
+        <div class="mb-3" role="group" aria-label="${group.label}">
+          <p class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">${group.label}</p>
+          ${tabs.map(t => {
+            const active = t.id === currentTab;
+            return `<button type="button" data-nav="${t.id}" ${active ? 'aria-current="page"' : ''}
+              class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]
+              ${active ? 'bg-[var(--color-accent)] text-white' : 'text-[var(--color-text)] hover:bg-[var(--color-border)]'}">
+              <i data-lucide="${t.icon}" class="w-4 h-4 shrink-0"></i><span class="truncate">${t.label}</span></button>`;
+          }).join('')}
+        </div>`;
+    }).join('');
 
-    navTabs.innerHTML = '';
-    const tabsEl = Tabs({
-      tabs: tabsConfig,
-      activeTab: currentTab,
-      onChange: (tabId: string) => router.navigate(tabId as any),
-      variant: 'pills',
-      fullWidth: true,
+    navTabs.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        router.navigate(btn.dataset.nav as any);
+        toggleSidebar(false);
+      });
     });
-    navTabs.appendChild(tabsEl);
-  }
-
-  function getLearnBadge(): string | undefined {
-    return undefined;
+    createIcons();
   }
 
   function renderUserStatus(): void {
@@ -169,16 +173,7 @@ export function AppShell(): HTMLDivElement {
   }
 
   function getPageSubtitle(tabId: string): string {
-    const subtitles: Record<string, string> = {
-      today: 'Your daily focus',
-      plan: 'Goals & tasks',
-      learn: 'Study modes',
-      notes: 'Capture knowledge',
-      analytics: 'Insights & progress',
-      'ai-lab': 'AI experiments',
-      settings: 'Preferences',
-    };
-    return subtitles[tabId] || '';
+    return TABS.find(t => t.id === tabId)?.blurb ?? '';
   }
 
   function toggleSidebar(open?: boolean): void {
@@ -199,11 +194,8 @@ export function AppShell(): HTMLDivElement {
   mobileMenuBtn.addEventListener('click', () => toggleSidebar());
   sidebarOverlay.addEventListener('click', () => toggleSidebar(false));
 
-  sidebar.querySelectorAll('[role="tab"]').forEach(btn => {
-    btn.addEventListener('click', () => toggleSidebar(false));
-  });
-
   subscribeToState(s => s.currentTab, () => {
+    renderNav();
     updatePageTitle();
   });
 
@@ -245,13 +237,7 @@ export function AppShell(): HTMLDivElement {
     const results = overlay.querySelector('#cmd-results') as HTMLDivElement;
 
     const commands = [
-      { label: 'Go to Today Dashboard', icon: 'sun', action: () => router.navigate('today') },
-      { label: 'Go to Planner & Tasks', icon: 'calendar', action: () => router.navigate('plan') },
-      { label: 'Go to Learn & Study Modes', icon: 'book-open', action: () => router.navigate('learn') },
-      { label: 'Go to Notes Knowledge Base', icon: 'file-text', action: () => router.navigate('notes') },
-      { label: 'Go to Analytics & Progress', icon: 'bar-chart', action: () => router.navigate('analytics') },
-      { label: 'Go to AI Lab', icon: 'cpu', action: () => router.navigate('ai-lab') },
-      { label: 'Go to Settings', icon: 'settings', action: () => router.navigate('settings') },
+      ...TABS.map(t => ({ label: `Go to ${t.label} — ${t.blurb}`, icon: t.icon, action: () => router.navigate(t.id as any) })),
       { label: 'Toggle Dark Mode', icon: 'moon', action: () => state.updateSettings({ darkMode: !state.getState().settings.darkMode }) },
     ];
 
@@ -263,8 +249,9 @@ export function AppShell(): HTMLDivElement {
           <span>${c.label}</span>
         </button>
       `).join('');
+      createIcons();
 
-      results.querySelectorAll('[data-cmd-idx]').forEach((btn, idx) => {
+      results.querySelectorAll<HTMLElement>('[data-cmd-idx]').forEach((btn, idx) => {
         btn.addEventListener('click', () => {
           filtered[idx].action();
           overlay.remove();

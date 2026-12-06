@@ -1,7 +1,7 @@
 import { state } from '../../core/state.js';
 import { Tabs } from '../../ui/components/Tabs.js';
 import { toastSuccess, toastError } from '../../ui/components/Toast.js';
-import { createIcons } from 'lucide';
+import { createIcons } from '../../ui/icons.js';
 import type { Group, SharedSession } from '../../core/types.js';
 
 export function groupsFeature(): HTMLElement {
@@ -200,7 +200,7 @@ export function groupsFeature(): HTMLElement {
       </div>
     `;
 
-    myGroupsPanel.querySelectorAll('[data-leave]').forEach(btn => {
+    myGroupsPanel.querySelectorAll<HTMLElement>('[data-leave]').forEach(btn => {
       btn.addEventListener('click', () => {
         const groupId = btn.getAttribute('data-leave')!;
         const group = state.getState().groups.find(g => g.id === groupId);
@@ -214,14 +214,14 @@ export function groupsFeature(): HTMLElement {
       });
     });
 
-    myGroupsPanel.querySelectorAll('[data-view]').forEach(btn => {
+    myGroupsPanel.querySelectorAll<HTMLElement>('[data-view]').forEach(btn => {
       btn.addEventListener('click', () => {
         const groupId = btn.getAttribute('data-view')!;
         toastSuccess(`Viewing group ${groupId}`);
       });
     });
 
-    myGroupsPanel.querySelectorAll('[data-share]').forEach(btn => {
+    myGroupsPanel.querySelectorAll<HTMLElement>('[data-share]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const code = btn.getAttribute('data-share')!;
         try {
@@ -317,7 +317,7 @@ export function groupsFeature(): HTMLElement {
       renderSharedSessionsPanel();
     });
 
-    container.querySelectorAll('[data-end]').forEach(btn => {
+    container.querySelectorAll<HTMLElement>('[data-end]').forEach(btn => {
       btn.addEventListener('click', () => {
         const sessionId = btn.getAttribute('data-end')!;
         state.endSharedSession(sessionId);

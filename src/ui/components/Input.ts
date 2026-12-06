@@ -1,5 +1,14 @@
 import { cn } from '../theme.js';
 
+/**
+ * Feature templates interpolate these helpers straight into HTML (`${Input({...})}`), which would
+ * otherwise print "[object HTMLDivElement]". Make the element stringify to its markup.
+ */
+function withHtmlString(el: HTMLDivElement): HTMLDivElement {
+  el.toString = () => el.outerHTML;
+  return el;
+}
+
 export interface InputProps {
   label?: string;
   error?: string;
@@ -102,7 +111,7 @@ export function Input(props: InputProps): HTMLDivElement {
   if (onFocus) input.addEventListener('focus', onFocus);
   if (onKeyDown) input.addEventListener('keydown', onKeyDown);
 
-  return wrapper;
+  return withHtmlString(wrapper);
 }
 
 export interface TextareaProps extends Omit<InputProps, 'leftIcon' | 'rightIcon' | 'type'> {
@@ -172,7 +181,7 @@ export function Textarea(props: TextareaProps): HTMLDivElement {
   if (onFocus) textarea.addEventListener('focus', onFocus);
   if (onKeyDown) textarea.addEventListener('keydown', onKeyDown);
 
-  return wrapper;
+  return withHtmlString(wrapper);
 }
 
 export interface SelectProps extends Omit<InputProps, 'leftIcon' | 'rightIcon' | 'type'> {
@@ -240,5 +249,5 @@ export function Select(props: SelectProps): HTMLDivElement {
   if (onBlur) select.addEventListener('blur', onBlur);
   if (onFocus) select.addEventListener('focus', onFocus);
 
-  return wrapper;
+  return withHtmlString(wrapper);
 }

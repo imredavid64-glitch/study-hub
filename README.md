@@ -24,6 +24,7 @@ Study Hub is a **full-featured academic productivity platform** that provides co
 ✅ **Coaching**: Daily reflections, essay feedback, insights
 ✅ **AI Integration**: Offline AI tools for summaries, explanations, Q&A
 ✅ **AI Tutor Chat**: Grounded in user's own notes and flashcards
+✅ **Notebooks**: NotebookLM-style chat over your own sources (paste, TXT/MD, PDF, web pages) with `[n]` citations that open the exact passage; stored on-device, works as passage search without AI. Audio overview (two-host spoken summary) with optional server text-to-speech, Mastery→Notebook (missed cards show their source passage), and Make flashcards from a source, selected text or a cited passage (offline heuristic generator, or AI with validation; cards keep a link to their passage). Full backup/restore in Settings. Optional self-hosted Open Notebook (REST) adapter; endpoints verified against server source. Local `/api` for URL import, AI, and TTS: `npm run dev:api`. `npm run build` = `vite build`; `npm run typecheck` is clean, so `npm run build:strict` works.
 ✅ **Analytics**: Charts, mastery progress, activity heatmaps
 ✅ **Mobile Support**: Touch-enabled interface
 

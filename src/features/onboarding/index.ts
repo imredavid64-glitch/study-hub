@@ -3,7 +3,7 @@ import { router } from '../../core/router.js';
 import { Input, Select } from '../../ui/components/Input.js';
 import { ONBOARDING_STEPS } from '../../core/config.js';
 import { toastError, toastSuccess } from '../../ui/components/Toast.js';
-import * as lucide from 'lucide';
+import { createIcons } from '../../ui/icons.js';
 
 type OnboardingStepId = 'profile' | 'subjects' | 'first-goal';
 
@@ -51,7 +51,7 @@ export function onboardingFeature(): HTMLElement {
     `;
 
     setupStepHandlers(step.id);
-    lucide.createIcons();
+    createIcons();
   }
 
   function renderStepContent(step: { id: OnboardingStepId; title: string; description: string }): string {
@@ -141,7 +141,7 @@ export function onboardingFeature(): HTMLElement {
     });
 
     if (stepId === 'subjects') {
-      container.querySelectorAll('.subject-chip').forEach(chip => {
+      container.querySelectorAll<HTMLElement>('.subject-chip').forEach(chip => {
         chip.addEventListener('click', () => {
           chip.classList.toggle('bg-[var(--color-accent)]');
           chip.classList.toggle('text-white');
@@ -180,7 +180,7 @@ export function onboardingFeature(): HTMLElement {
         }
         return true;
       case 'subjects':
-        const selected = container.querySelectorAll('.subject-chip.bg-[var(--color-accent)]');
+        const selected = container.querySelectorAll<HTMLElement>('.subject-chip.bg-[var(--color-accent)]');
         if (selected.length < 3) {
           toastError('Please select at least 3 subjects');
           return false;
@@ -222,7 +222,7 @@ export function onboardingFeature(): HTMLElement {
         });
         break;
       case 'subjects':
-        const subjects = Array.from(container.querySelectorAll('.subject-chip.bg-[var(--color-accent)]')).map(c => c.getAttribute('data-subject')!);
+        const subjects = Array.from(container.querySelectorAll<HTMLElement>('.subject-chip.bg-[var(--color-accent)]')).map(c => c.getAttribute('data-subject')!);
         const user = state.getState().user;
         if (user) {
           state.setUser({ ...user, subjects });

@@ -2,7 +2,7 @@ import { state } from '../../core/state.js';
 import { questionBank } from '../../services/questionBank.js';
 import { Input, Select } from '../../ui/components/Input.js';
 import { toastSuccess, toastError, toastInfo } from '../../ui/components/Toast.js';
-import { createIcons } from 'lucide';
+import { createIcons } from '../../ui/icons.js';
 import type { QuizQuestion, GameMode, GamePhase, QuizGamePlayer } from '../../core/types.js';
 
 interface GameState {
@@ -126,10 +126,10 @@ export function quizGameFeature(): HTMLElement {
       </div>
     `;
 
-    lobbyPanel.querySelectorAll('[data-join]').forEach(btn => {
+    lobbyPanel.querySelectorAll<HTMLElement>('[data-join]').forEach(btn => {
       btn.addEventListener('click', () => joinGame(btn.getAttribute('data-join')!));
     });
-    lobbyPanel.querySelectorAll('[data-leave]').forEach(btn => {
+    lobbyPanel.querySelectorAll<HTMLElement>('[data-leave]').forEach(btn => {
       btn.addEventListener('click', () => leaveGame());
     });
     lobbyPanel.querySelector('#lobby-create-btn')?.addEventListener('click', () => {
@@ -770,7 +770,7 @@ export function quizGameFeature(): HTMLElement {
       </div>
     `;
 
-    const optionLabels = gamePanel.querySelectorAll('#options-container label');
+    const optionLabels = gamePanel.querySelectorAll<HTMLElement>('#options-container label');
     const submitBtn = gamePanel.querySelector('#submit-answer-btn') as HTMLButtonElement;
 
     let selectedOption = -1;

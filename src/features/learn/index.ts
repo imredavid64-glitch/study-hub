@@ -3,7 +3,7 @@ import { Input, Select } from '../../ui/components/Input.js';
 import { Tabs } from '../../ui/components/Tabs.js';
 import { LEARN_MODES } from '../../core/config.js';
 import { toastSuccess, toastError } from '../../ui/components/Toast.js';
-import { createIcons } from 'lucide';
+import { createIcons } from '../../ui/icons.js';
 import { questionBank } from '../../services/questionBank.js';
 import type { Flashcard, QuizQuestion } from '../../core/types.js';
 

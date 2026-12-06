@@ -3,7 +3,7 @@ import { router } from '../../core/router.js';
 import { eventBus } from '../../core/events.js';
 import type { StudySession, Task, Goal, VirtualForest, VirtualTree, AmbientSoundType } from '../../core/types.js';
 import { toastSuccess } from '../../ui/components/Toast.js';
-import { createIcons } from 'lucide';
+import { createIcons } from '../../ui/icons.js';
 import { TREE_SPECIES, AMBIENT_SOUNDS } from '../../core/config.js';
 
 type TreeSpeciesId = (typeof TREE_SPECIES)[number]['id'];
@@ -504,7 +504,7 @@ function renderForestView(): HTMLElement {
     `;
 
     // Tree click handlers
-    container.querySelectorAll('.tree-card').forEach(card => {
+    container.querySelectorAll<HTMLElement>('.tree-card').forEach(card => {
       card.addEventListener('click', () => {
         const treeId = (card as HTMLElement).dataset.treeId;
         if (treeId) showTreeDetails(treeId);
@@ -531,7 +531,7 @@ function renderForestView(): HTMLElement {
     });
 
     // Soundscape buttons
-    container.querySelectorAll('.soundscape-btn').forEach(btn => {
+    container.querySelectorAll<HTMLElement>('.soundscape-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const soundId = (btn as HTMLElement).dataset.sound as AmbientSoundId;
         const forest = state.getState().virtualForest || initializeVirtualForest('local-user');
@@ -774,7 +774,7 @@ export function todayFeature(): HTMLElement {
         </li>
       `).join('');
 
-      tasksList.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      tasksList.querySelectorAll<HTMLElement>('input[type="checkbox"]').forEach(cb => {
         cb.addEventListener('change', (e) => {
           const target = e.target as HTMLInputElement;
           const taskId = target.dataset.taskId;
@@ -904,7 +904,7 @@ export function todayFeature(): HTMLElement {
       openForestView();
     });
 
-    section.querySelectorAll('[data-action]').forEach(btn => {
+    section.querySelectorAll<HTMLElement>('[data-action]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const target = e.currentTarget as HTMLButtonElement;
         const action = target.dataset.action;
@@ -1182,7 +1182,7 @@ export function todayFeature(): HTMLElement {
       `).join('');
     }
 
-    section.querySelectorAll('[data-nav]').forEach(btn => {
+    section.querySelectorAll<HTMLElement>('[data-nav]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const target = e.currentTarget as HTMLButtonElement;
         router.navigate(target.dataset.nav as any);
