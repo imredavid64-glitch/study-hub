@@ -6,6 +6,8 @@ import { Button, IconButton } from '../components/Button.js';
 import { createIcons } from '../icons.js';
 import { Badge } from '../components/Badge.js';
 import { OfflineIndicator, SyncStatus } from '../components/NewComponents.js';
+import { activateLayer } from '../a11y.js';
+import { esc } from '../../core/util.js';
 
 export function AppShell(): HTMLDivElement {
   const shell = document.createElement('div');
@@ -35,7 +37,7 @@ export function AppShell(): HTMLDivElement {
       <header id="topbar" class="sticky top-0 z-30 bg-[var(--color-panel)]/80 backdrop-blur-md border-b border-[var(--color-border)]">
         <div class="flex items-center justify-between h-16 px-4 lg:px-6">
           <div class="flex items-center gap-4 min-w-0">
-            <button id="mobile-menu-btn" class="lg:hidden p-2 rounded-lg text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-border)] transition-colors" aria-label="Toggle menu">
+            <button id="mobile-menu-btn" class="lg:hidden p-2 rounded-lg text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-border)] transition-colors" aria-label="Toggle menu" aria-controls="sidebar" aria-expanded="false">
               <i data-lucide="menu" class="w-6 h-6"></i>
             </button>
             <div class="min-w-0">
@@ -99,8 +101,8 @@ export function AppShell(): HTMLDivElement {
       const info = document.createElement('div');
       info.className = 'flex-1 min-w-0';
       info.innerHTML = `
-        <p class="text-sm font-medium text-[var(--color-text)] truncate">${user.name}</p>
-        <p class="text-xs text-[var(--color-muted)] truncate">${user.major}</p>
+        <p class="text-sm font-medium text-[var(--color-text)] truncate">${esc(user.name)}</p>
+        <p class="text-xs text-[var(--color-muted)] truncate">${esc(user.major)}</p>
       `;
       const syncBadge = Badge({
         children: settings.dataSync === 'cloud' ? 'Synced' : 'Local',
@@ -176,18 +178,37 @@ export function AppShell(): HTMLDivElement {
     return TABS.find(t => t.id === tabId)?.blurb ?? '';
   }
 
+  const isDesktop = (): boolean => window.innerWidth >= 1024;
+  const drawerIsOpen = (): boolean => !sidebar.classList.contains('-translate-x-full');
+  let releaseDrawer: (() => void) | null = null;
+
+  /** Off-canvas drawer is unreachable (inert) while closed on narrow screens; the menu button mirrors its state. */
+  function syncDrawerA11y(): void {
+    const open = drawerIsOpen();
+    mobileMenuBtn.setAttribute('aria-expanded', String(open));
+    if (!open && !isDesktop()) sidebar.setAttribute('inert', '');
+    else sidebar.removeAttribute('inert');
+  }
+
   function toggleSidebar(open?: boolean): void {
-    const isOpen = open ?? sidebar.classList.contains('-translate-x-full');
+    const isOpen = open ?? !drawerIsOpen();
     if (isOpen) {
       sidebar.classList.remove('-translate-x-full');
       sidebarOverlay.classList.remove('opacity-0', 'pointer-events-none');
       sidebarOverlay.classList.add('opacity-100', 'pointer-events-auto');
-      document.body.style.overflow = 'hidden';
+      syncDrawerA11y();
+      // On narrow screens the open drawer is modal: trap Tab, Escape closes, scroll locks, focus returns to the menu button.
+      if (!releaseDrawer && !isDesktop()) {
+        releaseDrawer = activateLayer(sidebar, { onEscape: () => toggleSidebar(false) });
+      }
     } else {
       sidebar.classList.add('-translate-x-full');
       sidebarOverlay.classList.add('opacity-0', 'pointer-events-none');
       sidebarOverlay.classList.remove('opacity-100', 'pointer-events-auto');
-      document.body.style.overflow = '';
+      const release = releaseDrawer;
+      releaseDrawer = null;
+      release?.();
+      syncDrawerA11y();
     }
   }
 
@@ -210,67 +231,107 @@ export function AppShell(): HTMLDivElement {
   });
 
   window.addEventListener('resize', () => {
-    if (window.innerWidth >= 1024) toggleSidebar(false);
+    if (isDesktop()) toggleSidebar(false);
+    else syncDrawerA11y();
   });
 
   function openCommandPalette(): void {
+    // Already open: just keep focus in the search box instead of stacking a second palette.
     const existing = document.getElementById('command-palette-overlay');
-    if (existing) existing.remove();
+    if (existing) {
+      existing.querySelector<HTMLInputElement>('#cmd-input')?.focus();
+      return;
+    }
 
     const overlay = document.createElement('div');
     overlay.id = 'command-palette-overlay';
     overlay.className = 'fixed inset-0 z-[100] flex items-start justify-center pt-20 px-4 bg-black/50 backdrop-blur-sm animate-fade-in';
     overlay.innerHTML = `
-      <div class="w-full max-w-xl rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] shadow-2xl overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-label="Command palette" class="w-full max-w-xl rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] shadow-2xl overflow-hidden">
         <div class="p-4 border-b border-[var(--color-border)] flex items-center gap-3">
-          <i data-lucide="search" class="w-5 h-5 text-[var(--color-muted)]"></i>
-          <input id="cmd-input" type="text" placeholder="Search tabs, actions, or jump to page..." class="w-full bg-transparent text-base text-[var(--color-text)] focus:outline-none" autofocus />
-          <span class="text-xs px-2 py-1 rounded bg-[var(--color-border)] text-[var(--color-muted)] font-mono">ESC</span>
+          <i data-lucide="search" class="w-5 h-5 text-[var(--color-muted)]" aria-hidden="true"></i>
+          <input id="cmd-input" type="text" role="combobox" aria-expanded="true" aria-controls="cmd-results" aria-autocomplete="list" aria-label="Search tabs and actions" placeholder="Search tabs, actions, or jump to page..." class="w-full bg-transparent text-base text-[var(--color-text)] focus:outline-none" data-autofocus autocomplete="off" />
+          <span class="text-xs px-2 py-1 rounded bg-[var(--color-border)] text-[var(--color-muted)] font-mono" aria-hidden="true">ESC</span>
         </div>
-        <div id="cmd-results" class="p-2 max-h-80 overflow-y-auto space-y-1"></div>
+        <div id="cmd-results" role="listbox" aria-label="Commands" class="p-2 max-h-80 overflow-y-auto space-y-1"></div>
       </div>
     `;
 
     document.body.appendChild(overlay);
 
+    const dialog = overlay.querySelector('[role="dialog"]') as HTMLElement;
     const input = overlay.querySelector('#cmd-input') as HTMLInputElement;
     const results = overlay.querySelector('#cmd-results') as HTMLDivElement;
+
+    // Escape, Tab trap and focus return come from the layer; it also releases itself if the overlay is removed.
+    const release = activateLayer(dialog, { onEscape: () => close(), lockScroll: false });
+    let closed = false;
+    function close(): void {
+      if (closed) return;
+      closed = true;
+      overlay.remove();
+      release();
+    }
 
     const commands = [
       ...TABS.map(t => ({ label: `Go to ${t.label} — ${t.blurb}`, icon: t.icon, action: () => router.navigate(t.id as any) })),
       { label: 'Toggle Dark Mode', icon: 'moon', action: () => state.updateSettings({ darkMode: !state.getState().settings.darkMode }) },
     ];
+    let filtered = commands;
+
+    function run(idx: number): void {
+      const cmd = filtered[idx];
+      if (!cmd) return;
+      close();
+      cmd.action();
+    }
 
     function renderCmds(filter = ''): void {
-      const filtered = commands.filter(c => c.label.toLowerCase().includes(filter.toLowerCase()));
+      const q = filter.trim().toLowerCase();
+      filtered = commands.filter(c => c.label.toLowerCase().includes(q));
+      if (!filtered.length) {
+        results.innerHTML = `<p class="p-4 text-sm text-center text-[var(--color-muted)]" role="status">No matching commands</p>`;
+        return;
+      }
       results.innerHTML = filtered.map((c, idx) => `
-        <button data-cmd-idx="${idx}" class="w-full text-left p-3 rounded-xl hover:bg-[var(--color-accent-soft)]/50 transition-colors flex items-center gap-3 text-sm font-medium text-[var(--color-text)]">
-          <i data-lucide="${c.icon}" class="w-4 h-4 text-[var(--color-accent)]"></i>
-          <span>${c.label}</span>
+        <button type="button" role="option" aria-selected="false" data-cmd-idx="${idx}" class="w-full text-left p-3 rounded-xl hover:bg-[var(--color-accent-soft)]/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] transition-colors flex items-center gap-3 text-sm font-medium text-[var(--color-text)]">
+          <i data-lucide="${esc(c.icon)}" class="w-4 h-4 text-[var(--color-accent)]" aria-hidden="true"></i>
+          <span>${esc(c.label)}</span>
         </button>
       `).join('');
       createIcons();
 
       results.querySelectorAll<HTMLElement>('[data-cmd-idx]').forEach((btn, idx) => {
-        btn.addEventListener('click', () => {
-          filtered[idx].action();
-          overlay.remove();
-        });
+        btn.addEventListener('click', () => run(idx));
       });
     }
 
-    input.addEventListener('input', (e) => renderCmds((e.target as HTMLInputElement).value));
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) overlay.remove();
-    });
-
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        overlay.remove();
-        document.removeEventListener('keydown', handleEsc);
+    input.addEventListener('input', () => renderCmds(input.value));
+    // Enter runs the first match; ArrowDown/ArrowUp walk the result buttons.
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        run(0);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        results.querySelector<HTMLElement>('[data-cmd-idx]')?.focus();
       }
-    };
-    document.addEventListener('keydown', handleEsc);
+    });
+    results.addEventListener('keydown', e => {
+      const items = Array.from(results.querySelectorAll<HTMLElement>('[data-cmd-idx]'));
+      const i = items.indexOf(document.activeElement as HTMLElement);
+      if (i === -1) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[Math.min(i + 1, items.length - 1)].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        (i === 0 ? input : items[i - 1]).focus();
+      }
+    });
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay) close();
+    });
 
     renderCmds();
   }
@@ -281,6 +342,8 @@ export function AppShell(): HTMLDivElement {
       openCommandPalette();
     }
   });
+
+  syncDrawerA11y();
 
   renderNav();
   renderUserStatus();

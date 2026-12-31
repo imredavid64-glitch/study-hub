@@ -1,4 +1,6 @@
 import { cn } from '../theme.js';
+import { esc } from '../../core/util.js';
+import { createIcons } from '../icons.js';
 
 type ToastType = 'info' | 'success' | 'error' | 'warning';
 
@@ -24,16 +26,17 @@ function createContainer(): HTMLDivElement {
   toastContainer.className = 'fixed bottom-4 right-4 z-[var(--zIndex-toast)] flex flex-col gap-2 pointer-events-none';
   toastContainer.setAttribute('role', 'region');
   toastContainer.setAttribute('aria-label', 'Notifications');
-  toastContainer.setAttribute('aria-live', 'polite');
   document.body.appendChild(toastContainer);
 
-  // Dedicated live region for screen reader announcements of toasts
+  // Dedicated live region for screen reader announcements of toasts. The visible container is not
+  // itself live, otherwise every toast would be read twice.
   const liveRegion = document.createElement('div');
+  liveRegion.id = 'toast-live-region';
+  liveRegion.setAttribute('role', 'status');
   liveRegion.setAttribute('aria-live', 'polite');
   liveRegion.setAttribute('aria-atomic', 'true');
   liveRegion.className = 'sr-only';
   document.body.appendChild(liveRegion);
-  (liveRegion as HTMLDivElement & { _id?: string })._id = 'toast-live-region';
   return toastContainer;
 }
 
@@ -54,9 +57,9 @@ function renderToast(toast: Toast): HTMLDivElement {
   );
 
   el.innerHTML = `
-    <div class="flex-1 text-sm">${toast.message}</div>
-    ${toast.action ? `<button class="px-3 py-1 text-sm font-medium rounded-lg bg-white/20 hover:bg-white/30 transition-colors" data-action>${toast.action.label}</button>` : ''}
-    <button class="p-1 rounded-lg hover:bg-white/20 transition-colors" data-dismiss aria-label="Dismiss"><i data-lucide="x" class="w-4 h-4"></i></button>
+    <div class="flex-1 text-sm">${esc(toast.message)}</div>
+    ${toast.action ? `<button type="button" class="px-3 py-1 text-sm font-medium rounded-lg bg-white/20 hover:bg-white/30 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white" data-action>${esc(toast.action.label)}</button>` : ''}
+    <button type="button" class="p-1 rounded-lg hover:bg-white/20 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white" data-dismiss aria-label="Dismiss notification"><i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i></button>
   `;
 
   el.querySelector('[data-dismiss]')?.addEventListener('click', () => dismiss(toast.id));
@@ -73,6 +76,7 @@ export function toast(message: string, type: ToastType = 'info', options?: { dur
 
   const container = createContainer();
   container.appendChild(renderToast(newToast));
+  createIcons();
 
   // Announce to screen readers via live region
   const liveRegion = document.getElementById('toast-live-region');

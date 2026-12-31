@@ -1,4 +1,5 @@
 import { cn } from '../theme.js';
+import { esc } from '../../core/util.js';
 
 export interface ErrorBoundaryProps {
   children: HTMLElement;
@@ -29,12 +30,13 @@ export function ErrorBoundary({
 
     const el = document.createElement('div');
     el.className = 'p-6 text-center rounded-2xl bg-[var(--color-card)] border border-[var(--color-border)] shadow-[var(--shadow-md)]';
+    el.setAttribute('role', 'alert');
     el.innerHTML = `
-      <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[var(--color-danger)]/10 text-[var(--color-danger)] mx-auto mb-4">
+      <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[var(--color-danger)]/10 text-[var(--color-danger)] mx-auto mb-4" aria-hidden="true">
         <i data-lucide="alert-triangle" class="w-6 h-6"></i>
       </div>
       <h3 class="text-lg font-semibold text-[var(--color-text)] mb-2">Something went wrong</h3>
-      <p class="text-sm text-[var(--color-muted)] mb-4">${error?.message ?? 'An unexpected error occurred'}</p>
+      <p class="text-sm text-[var(--color-muted)] mb-4">${esc(error?.message ?? 'An unexpected error occurred')}</p>
       <button type="button" class="btn-primary" data-reset>Try Again</button>
     `;
     el.querySelector('[data-reset]')?.addEventListener('click', reset);
@@ -98,7 +100,7 @@ export function OfflineIndicator({ isOnline }: OfflineIndicatorProps): HTMLDivEl
   el.setAttribute('role', 'status');
   el.setAttribute('aria-live', 'polite');
   el.innerHTML = `
-    <i data-lucide="wifi-off" class="w-3 h-3 text-[var(--color-danger)]"></i>
+    <i data-lucide="wifi-off" class="w-3 h-3 text-[var(--color-danger)]" aria-hidden="true"></i>
     <span class="text-[var(--color-danger)]">You're offline — changes will sync when you reconnect</span>
   `;
   return el;
@@ -112,6 +114,7 @@ export interface SyncStatusProps {
 export function SyncStatus({ status, lastSyncAt }: SyncStatusProps): HTMLDivElement {
   const el = document.createElement('div');
   el.className = 'flex items-center gap-1.5 text-xs whitespace-nowrap';
+  el.setAttribute('role', 'status');
 
   const statusConfig: Record<string, { icon: string; color: string; label: string }> = {
     synced: { icon: 'check-circle', color: 'text-[var(--color-success)]', label: 'Synced' },
@@ -122,7 +125,7 @@ export function SyncStatus({ status, lastSyncAt }: SyncStatusProps): HTMLDivElem
 
   const cfg = statusConfig[status];
   el.innerHTML = `
-    <i data-lucide="${cfg.icon}" class="w-3 h-3 ${cfg.color}"></i>
+    <i data-lucide="${cfg.icon}" class="w-3 h-3 ${cfg.color}" aria-hidden="true"></i>
     <span class="${cfg.color}">${cfg.label}</span>
     ${lastSyncAt ? `<span class="hidden sm:inline text-[var(--color-muted)]">• ${new Date(lastSyncAt).toLocaleTimeString()}</span>` : ''}
   `;
@@ -151,19 +154,30 @@ export function AvatarDropdown({
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'flex items-center gap-2 p-1.5 rounded-lg hover:bg-[var(--color-border)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]';
+  const menuId = `avatar-menu-${Math.random().toString(36).slice(2, 8)}`;
+  btn.setAttribute('aria-label', 'Account menu');
+  btn.setAttribute('aria-haspopup', 'menu');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-controls', menuId);
 
   const avatar = document.createElement('div');
+  avatar.setAttribute('aria-hidden', 'true');
   avatar.className = 'w-8 h-8 rounded-full bg-[var(--color-accent)] flex items-center justify-center text-white font-bold text-xs overflow-hidden';
   avatar.textContent = user.name.charAt(0).toUpperCase();
 
   const icon = document.createElement('i');
   icon.className = 'w-4 h-4 text-[var(--color-muted)]';
   icon.setAttribute('data-lucide', 'chevron-down');
+  icon.setAttribute('aria-hidden', 'true');
 
   btn.appendChild(avatar);
   btn.appendChild(icon);
 
   const menu = document.createElement('div');
+  menu.id = menuId;
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Account');
+  menu.setAttribute('inert', '');
   menu.className = 'absolute right-0 mt-2 w-48 rounded-xl bg-[var(--color-card)] border border-[var(--color-border)] shadow-[var(--shadow-xl)] opacity-0 pointer-events-none transition-all duration-200';
 
   const header = document.createElement('div');
@@ -183,7 +197,8 @@ export function AvatarDropdown({
   const makeItem = (label: string, handler: () => void, danger = false): HTMLButtonElement => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = `w-full text-left px-3 py-2 text-sm transition-colors ${danger
+    b.setAttribute('role', 'menuitem');
+    b.className = `w-full text-left px-3 py-2 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-accent)] ${danger
       ? 'text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 hover:text-[var(--color-danger)]'
       : 'text-[var(--color-text)] hover:bg-[var(--color-accent-soft)] hover:text-[var(--color-accent)]'}`;
     b.textContent = label;
@@ -199,24 +214,43 @@ export function AvatarDropdown({
   menu.appendChild(items);
 
   let open = false;
-  const toggle = () => {
-    open = !open;
+  /** Single place that keeps the visuals, aria-expanded and the (inert) closed menu in sync. */
+  const setOpen = (next: boolean, returnFocus = false) => {
+    open = next;
     menu.classList.toggle('opacity-0', !open);
     menu.classList.toggle('pointer-events-none', !open);
+    if (open) menu.removeAttribute('inert');
+    else menu.setAttribute('inert', '');
+    btn.setAttribute('aria-expanded', String(open));
     icon.setAttribute('data-lucide', open ? 'chevron-up' : 'chevron-down');
+    if (open) menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    else if (returnFocus) btn.focus();
   };
+  const toggle = () => setOpen(!open, true);
 
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     toggle();
   });
 
-  document.addEventListener('click', (e) => {
-    if (!container.contains(e.target as Node)) {
-      open = false;
-      menu.classList.add('opacity-0', 'pointer-events-none');
-      icon.setAttribute('data-lucide', 'chevron-down');
+  container.addEventListener('keydown', (e) => {
+    if (!open) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setOpen(false, true);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const entries = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+      const i = entries.indexOf(document.activeElement as HTMLElement);
+      const next = e.key === 'ArrowDown' ? (i + 1) % entries.length : (i <= 0 ? entries.length - 1 : i - 1);
+      entries[next]?.focus();
+    } else if (e.key === 'Tab') {
+      setOpen(false);
     }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (open && !container.contains(e.target as Node)) setOpen(false);
   });
 
   container.appendChild(btn);

@@ -8,6 +8,11 @@ import { createIcons } from './ui/icons.js';
 import { onboardingFeature } from './features/onboarding/index.js';
 import { library } from './core/library.js';
 import { ErrorBoundary } from './ui/components/NewComponents.js';
+import { isHelpShortcut, openShortcutsHelp } from './ui/shortcutsHelp.js';
+import { initPwa } from './core/pwa.js';
+
+// Capture the PWA install prompt early so Settings (lazy-loaded) can offer "Install app"
+initPwa();
 
 // Register service worker for PWA offline support
 if ('serviceWorker' in navigator) {
@@ -69,12 +74,19 @@ const FEATURES: Record<string, FeatureLoader> = {
   social: async () => (await import('./features/social/index.js')).socialFeature(),
   groups: async () => (await import('./features/groups/index.js')).groupsFeature(),
   export: async () => (await import('./features/export/index.js')).exportFeature(),
+  coursework: async () => (await import('./features/coursework/index.js')).courseworkFeature(),
+  warmup: async () => (await import('./features/warmup/index.js')).warmupFeature(),
+  qbank: async () => (await import('./features/qbank/index.js')).qbankFeature(),
+  coach: async () => (await import('./features/coach/index.js')).coachFeature(),
   settings: async () => (await import('./features/settings/index.js')).settingsFeature(),
 };
 
 let renderToken = 0;
 
 async function renderFeature(tabId: TabId): Promise<void> {
+  // The router fires on window "load"; don't let it replace the onboarding wizard mid-step.
+  const { onboardingStep, user } = state.getState();
+  if (onboardingStep < 3 && !user) return;
   const token = ++renderToken;
   const load = FEATURES[tabId] ?? FEATURES.today;
   let feature: HTMLElement;
@@ -133,6 +145,11 @@ if (onboardingStep < 3 && !user) {
 }
 
 document.addEventListener('keydown', (e) => {
+  if (isHelpShortcut(e)) {
+    e.preventDefault();
+    openShortcutsHelp();
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) {
     e.preventDefault();
     const index = parseInt(e.key, 10) - 1;

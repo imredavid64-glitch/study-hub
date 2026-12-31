@@ -1,4 +1,22 @@
 import { cn } from '../theme.js';
+import { esc } from '../../core/util.js';
+
+const REQUIRED_MARK = ' <span class="text-[var(--color-danger)]" aria-hidden="true">*</span>';
+
+/** Error text (announced when it appears) or helper text, linked to the control through aria-describedby. */
+function fieldMessage(id: string, error?: string, helperText?: string): string {
+  if (error) {
+    return `<p id="${id}-error" role="alert" class="mt-1.5 text-sm text-[var(--color-danger)] flex items-center gap-1"><i data-lucide="alert-circle" class="w-3.5 h-3.5" aria-hidden="true"></i>${error}</p>`;
+  }
+  if (helperText) return `<p id="${id}-help" class="mt-1.5 text-sm text-[var(--color-muted)]">${helperText}</p>`;
+  return '';
+}
+
+/** Shared a11y attributes for the control: invalid state and the id of the message that describes it. */
+function fieldAria(id: string, error?: string, helperText?: string): string {
+  const describedBy = error ? `${id}-error` : helperText ? `${id}-help` : '';
+  return `${error ? 'aria-invalid="true"' : ''} ${describedBy ? `aria-describedby="${describedBy}"` : ''}`;
+}
 
 /**
  * Feature templates interpolate these helpers straight into HTML (`${Input({...})}`), which would
@@ -67,12 +85,12 @@ export function Input(props: InputProps): HTMLDivElement {
 
   let html = '';
   if (label) {
-    html += `<label for="${inputId}" class="block text-sm font-medium text-[var(--color-text)] mb-1.5">${label}${required ? ' <span class="text-[var(--color-danger)]">*</span>' : ''}</label>`;
+    html += `<label for="${inputId}" class="block text-sm font-medium text-[var(--color-text)] mb-1.5">${label}${required ? REQUIRED_MARK : ''}</label>`;
   }
 
   html += `
     <div class="relative">
-      ${leftIcon ? `<div class="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-muted)] pointer-events-none"><i data-lucide="${leftIcon}" class="w-5 h-5"></i></div>` : ''}
+      ${leftIcon ? `<div class="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-muted)] pointer-events-none"><i data-lucide="${leftIcon}" class="w-5 h-5" aria-hidden="true"></i></div>` : ''}
       <input
         id="${inputId}"
         class="w-full rounded-lg border bg-[var(--color-panel)] text-[var(--color-text)] placeholder-[var(--color-muted)]
@@ -84,26 +102,23 @@ export function Input(props: InputProps): HTMLDivElement {
           px-4 py-2.5 text-sm"
         ${disabled ? 'disabled' : ''}
         ${required ? 'required' : ''}
-        ${placeholder ? `placeholder="${placeholder}"` : ''}
-        ${value !== undefined ? `value="${value}"` : ''}
-        type="${type}"
-        ${name ? `name="${name}"` : ''}
+        ${fieldAria(inputId, error, helperText)}
+        ${placeholder ? `placeholder="${esc(placeholder)}"` : ''}
+        ${value !== undefined ? `value="${esc(String(value))}"` : ''}
+        type="${esc(type)}"
+        ${name ? `name="${esc(name)}"` : ''}
         ${min !== undefined ? `min="${min}"` : ''}
         ${max !== undefined ? `max="${max}"` : ''}
         ${step !== undefined ? `step="${step}"` : ''}
       />
-      ${rightIcon ? `<div class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-muted)] pointer-events-none"><i data-lucide="${rightIcon}" class="w-5 h-5"></i></div>` : ''}
+      ${rightIcon ? `<div class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-muted)] pointer-events-none"><i data-lucide="${rightIcon}" class="w-5 h-5" aria-hidden="true"></i></div>` : ''}
     </div>
   `;
 
-  if (error) {
-    html += `<p class="mt-1.5 text-sm text-[var(--color-danger)] flex items-center gap-1"><i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>${error}</p>`;
-  } else if (helperText) {
-    html += `<p class="mt-1.5 text-sm text-[var(--color-muted)]">${helperText}</p>`;
-  }
+  html += fieldMessage(inputId, error, helperText);
 
   wrapper.innerHTML = html;
-  const input = wrapper.querySelector('input') as HTMLInputElement;
+  const input =wrapper.querySelector('input') as HTMLInputElement;
 
   if (onInput) input.addEventListener('input', onInput);
   if (onChange) input.addEventListener('change', onChange);
@@ -146,7 +161,7 @@ export function Textarea(props: TextareaProps): HTMLDivElement {
 
   let html = '';
   if (label) {
-    html += `<label for="${inputId}" class="block text-sm font-medium text-[var(--color-text)] mb-1.5">${label}${required ? ' <span class="text-[var(--color-danger)]">*</span>' : ''}</label>`;
+    html += `<label for="${inputId}" class="block text-sm font-medium text-[var(--color-text)] mb-1.5">${label}${required ? REQUIRED_MARK : ''}</label>`;
   }
 
   html += `
@@ -161,19 +176,16 @@ export function Textarea(props: TextareaProps): HTMLDivElement {
       rows="${rows}"
       ${disabled ? 'disabled' : ''}
       ${required ? 'required' : ''}
-      ${placeholder ? `placeholder="${placeholder}"` : ''}
-      ${value !== undefined ? `>${value}</textarea>` : '></textarea>'}
-      ${name ? `name="${name}"` : ''}
-    `;
+      ${fieldAria(inputId, error, helperText)}
+      ${placeholder ? `placeholder="${esc(placeholder)}"` : ''}
+      ${name ? `name="${esc(name)}"` : ''}
+    >${value !== undefined ? esc(String(value)) : ''}</textarea>
+  `;
 
-  if (error) {
-    html += `<p class="mt-1.5 text-sm text-[var(--color-danger)] flex items-center gap-1"><i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>${error}</p>`;
-  } else if (helperText) {
-    html += `<p class="mt-1.5 text-sm text-[var(--color-muted)]">${helperText}</p>`;
-  }
+  html += fieldMessage(inputId, error, helperText);
 
   wrapper.innerHTML = html;
-  const textarea = wrapper.querySelector('textarea') as HTMLTextAreaElement;
+  const textarea =wrapper.querySelector('textarea') as HTMLTextAreaElement;
 
   if (onInput) textarea.addEventListener('input', onInput);
   if (onChange) textarea.addEventListener('change', onChange);
@@ -201,6 +213,7 @@ export function Select(props: SelectProps): HTMLDivElement {
     disabled,
     required,
     placeholder = 'Select...',
+    value,
     name,
     onChange,
     onBlur,
@@ -210,40 +223,37 @@ export function Select(props: SelectProps): HTMLDivElement {
   const wrapper = document.createElement('div');
   wrapper.className = cn('w-full', fullWidth ? 'w-full' : '', className);
 
+  const hasValue = value !== undefined && value !== '';
   const selectId = id || `select-${Math.random().toString(36).slice(2, 8)}`;
 
   let html = '';
   if (label) {
-    html += `<label for="${selectId}" class="block text-sm font-medium text-[var(--color-text)] mb-1.5">${label}${required ? ' <span class="text-[var(--color-danger)]">*</span>' : ''}</label>`;
+    html += `<label for="${selectId}" class="block text-sm font-medium text-[var(--color-text)] mb-1.5">${label}${required ? REQUIRED_MARK : ''}</label>`;
   }
 
   html += `
     <select
       id="${selectId}"
       class="w-full rounded-lg border bg-[var(--color-panel)] text-[var(--color-text)]
-        appearance-none bg-[url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"%235f6a69\" stroke-width=\"2\"><polyline points=\"6 9 12 15 18 9\"></polyline></svg>')] bg-no-repeat bg-right-3 bg-center
         transition-colors duration-150
         focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)] focus:border-transparent
         disabled:opacity-50 disabled:cursor-not-allowed
         ${error ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]' : 'border-[var(--color-border)]'}
-        px-4 py-2.5 pr-10 text-sm"
+        px-4 py-2.5 text-sm"
       ${disabled ? 'disabled' : ''}
       ${required ? 'required' : ''}
-      ${name ? `name="${name}"` : ''}
+      ${fieldAria(selectId, error, helperText)}
+      ${name ? `name="${esc(name)}"` : ''}
     >
-      <option value="" disabled selected>${placeholder}</option>
-      ${options.map(opt => `<option value="${opt.value}">${opt.label}</option>`).join('')}
+      <option value="" disabled ${hasValue ? '' : 'selected'}>${esc(placeholder)}</option>
+      ${options.map(opt => `<option value="${esc(opt.value)}"${hasValue && String(value) === opt.value ? ' selected' : ''}>${esc(opt.label)}</option>`).join('')}
     </select>
   `;
 
-  if (error) {
-    html += `<p class="mt-1.5 text-sm text-[var(--color-danger)] flex items-center gap-1"><i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>${error}</p>`;
-  } else if (helperText) {
-    html += `<p class="mt-1.5 text-sm text-[var(--color-muted)]">${helperText}</p>`;
-  }
+  html += fieldMessage(selectId, error, helperText);
 
   wrapper.innerHTML = html;
-  const select = wrapper.querySelector('select') as HTMLSelectElement;
+  const select =wrapper.querySelector('select') as HTMLSelectElement;
 
   if (onChange) select.addEventListener('change', onChange);
   if (onBlur) select.addEventListener('blur', onBlur);

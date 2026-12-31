@@ -43,10 +43,27 @@ class Database {
             if (!req.result.objectStoreNames.contains(c)) req.result.createObjectStore(c);
           }
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-        req.onblocked = () => resolve(null);
+        const fail = () => {
+          // Don't cache a transient failure (blocked upgrade, quota, etc.): later calls may retry.
+          this.dbPromise = null;
+          resolve(null);
+        };
+        req.onsuccess = () => {
+          const conn = req.result;
+          // Another tab upgrading the schema (or the browser evicting storage) must not leave us with a dead handle.
+          conn.onversionchange = () => {
+            conn.close();
+            this.dbPromise = null;
+          };
+          conn.onclose = () => {
+            this.dbPromise = null;
+          };
+          resolve(conn);
+        };
+        req.onerror = fail;
+        req.onblocked = fail;
       } catch {
+        this.dbPromise = null;
         resolve(null);
       }
     });
@@ -72,16 +89,20 @@ class Database {
   }
 
   async get<T>(c: Collection, id: string): Promise<T | undefined> {
+    // The memory map only holds writes IndexedDB rejected, so it is always newer than what is stored.
+    const m = this.mem(c);
+    if (m.has(id)) return m.get(id) as T;
     try {
       return await this.run<T | undefined>(c, 'readonly', s => s.get(id));
     } catch {
-      return this.mem(c).get(id) as T | undefined;
+      return undefined;
     }
   }
 
   async put<T>(c: Collection, id: string, value: T): Promise<void> {
     try {
       await this.run(c, 'readwrite', s => s.put(value, id));
+      this.mem(c).delete(id);
     } catch {
       this.mem(c).set(id, value);
     }
@@ -92,20 +113,31 @@ class Database {
     try {
       await this.run(c, 'readwrite', s => s.delete(id));
     } catch {
-      this.mem(c).delete(id);
+      /* IndexedDB unavailable: only the memory copy can be removed */
     }
+    this.mem(c).delete(id);
     this.emit(c);
   }
 
   async all<T>(c: Collection): Promise<T[]> {
+    if (this.mem(c).size) return (await this.entries<T>(c)).map(([, v]) => v);
     try {
       return await this.run<T[]>(c, 'readonly', s => s.getAll());
     } catch {
-      return [...this.mem(c).values()] as T[];
+      return [];
     }
   }
 
   async entries<T>(c: Collection): Promise<Array<[string, T]>> {
+    const stored = await this.idbEntries<T>(c);
+    const m = this.mem(c);
+    if (!m.size) return stored;
+    const merged = new Map<string, T>(stored);
+    for (const [k, v] of m) merged.set(k, v as T);
+    return [...merged.entries()];
+  }
+
+  private async idbEntries<T>(c: Collection): Promise<Array<[string, T]>> {
     try {
       const db = await this.open();
       if (!db) throw new Error('no-idb');
@@ -122,9 +154,10 @@ class Database {
         };
         tx.oncomplete = () => resolve(out);
         tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
       });
     } catch {
-      return [...this.mem(c).entries()] as Array<[string, T]>;
+      return [];
     }
   }
 
@@ -132,8 +165,9 @@ class Database {
     try {
       await this.run(c, 'readwrite', s => s.clear());
     } catch {
-      this.mem(c).clear();
+      /* IndexedDB unavailable: only the memory copy can be cleared */
     }
+    this.mem(c).clear();
     this.emit(c);
   }
 

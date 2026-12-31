@@ -152,13 +152,13 @@ word,meaning,example
 function renderFileTab(): string {
   return `
     <div class="p-4 ${importState.activeTab === 1 ? '' : 'hidden'}" data-tab-panel="file">
-      <p class="text-sm text-[var(--color-muted)] mb-4">Upload a .csv, .tsv, .txt, or .json file. Anki "notes as text" exports are TSV.</p>
+      <p class="text-sm text-[var(--color-muted)] mb-4">Upload a .csv, .tsv, .txt, .json, or Anki .apkg file. Anki "notes as text" exports are TSV.</p>
       <div class="space-y-3">
         <div class="border-2 border-dashed border-[var(--color-border)] rounded-lg p-8 text-center hover:border-[var(--color-accent)] transition-colors" id="file-dropzone">
           <i data-lucide="cloud-upload" class="w-12 h-12 mx-auto text-[var(--color-muted)] mb-2"></i>
           <p class="text-[var(--color-text)] mb-1">Drag & drop a file here</p>
           <p class="text-sm text-[var(--color-muted)]">or</p>
-          <label class="btn-secondary inline-flex mt-2 cursor-pointer"><i data-lucide="file-up" class="w-4 h-4"></i>Browse Files<input type="file" id="file-input" accept=".csv,.tsv,.txt,.json" class="sr-only" /></label>
+          <label class="btn-secondary inline-flex mt-2 cursor-pointer"><i data-lucide="file-up" class="w-4 h-4"></i>Browse Files<input type="file" id="file-input" accept=".csv,.tsv,.txt,.json,.apkg" class="sr-only" /></label>
         </div>
         <div id="file-preview-result" class="hidden space-y-2">
           <div class="flex items-center justify-between text-sm">
@@ -558,7 +558,39 @@ function addImageFile(file: File): void {
   refreshDialog(document.querySelector('[data-dialog]') as unknown as ReturnType<typeof openDialog>);
 }
 
+async function handleApkg(file: File, d: ReturnType<typeof openDialog>): Promise<void> {
+  const note = d.body.querySelector('#file-preview-result') as HTMLElement | null;
+  try {
+    const { importApkgFile } = await import('../../core/ankiRuntime.js');
+    const { describeAnkiReport } = await import('../../core/anki.js');
+    const res = await importApkgFile(file);
+    if (!res.items.length) {
+      toastError('No importable cards found in that Anki package');
+      return;
+    }
+    const label = res.decks.length === 1 ? 'Anki deck' : `Anki package (${res.decks.length} decks)`;
+    importState.fileResult = { items: res.items, format: label, skipped: res.skipped };
+    if (!importState.targetSetTitle.trim()) {
+      importState.targetSetTitle = res.decks.length === 1 ? res.decks[0].name : file.name.replace(/.apkg$/i, '');
+      const titleInput = d.body.querySelector('#new-set-title') as HTMLInputElement | null;
+      if (titleInput) titleInput.value = importState.targetSetTitle;
+    }
+    if (note) {
+      note.classList.remove('hidden');
+      note.innerHTML = `<ul class="text-xs text-[var(--color-muted)] list-disc pl-5">${describeAnkiReport(res.report).map(l => `<li>${esc(l)}</li>`).join('')}</ul>`;
+    }
+    void showPreview(d, res.items, label);
+    updateCommitButton(d);
+  } catch (err) {
+    toastError(err instanceof Error ? err.message : 'Could not read that Anki package');
+  }
+}
+
 async function handleFile(file: File, d: ReturnType<typeof openDialog>): Promise<void> {
+  if (file.name.toLowerCase().endsWith('.apkg')) {
+    await handleApkg(file, d);
+    return;
+  }
   const text = await file.text();
   let result: ParseResult;
 

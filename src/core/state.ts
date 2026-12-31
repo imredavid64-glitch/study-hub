@@ -281,40 +281,69 @@ class StateManager {
     this.loadFromStorage();
     this.setupOnlineListener();
     this.startPersistence();
+    this.setupFlushOnHide();
+  }
+
+  /**
+   * Read + parse one localStorage key. A corrupt value is copied to `<key>__corrupt` (so the next
+   * persist() cannot destroy the only copy) and ignored; it must not stop the other keys from loading.
+   */
+  private readJson(key: string): unknown {
+    let raw: string | null | undefined;
+    try {
+      raw = localStorage.getItem(key);
+    } catch {
+      return undefined;
+    }
+    if (!raw) return undefined;
+    try {
+      return JSON.parse(raw);
+    } catch (error) {
+      console.error(`Ignoring corrupt data in "${key}":`, error);
+      this.writeKey(`${key}__corrupt`, raw);
+      return undefined;
+    }
+  }
+
+  private readList<T>(key: string, fallback: T[]): T[] {
+    const value = this.readJson(key);
+    return Array.isArray(value) ? (value as T[]) : fallback;
+  }
+
+  private readObject(key: string): Record<string, unknown> | undefined {
+    const value = this.readJson(key);
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+  }
+
+  /** localStorage.setItem that survives quota-exceeded / blocked storage. */
+  private writeKey(key: string, value: string): boolean {
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch (error) {
+      console.error(`Failed to persist "${key}":`, error);
+      return false;
+    }
   }
 
   private loadFromStorage(): void {
     try {
-      const storedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      if (storedSettings) {
-        this.state.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(storedSettings) };
-      }
+      const settings = this.readObject(STORAGE_KEYS.SETTINGS);
+      if (settings) this.state.settings = { ...DEFAULT_SETTINGS, ...settings };
 
-      const storedUserModel = localStorage.getItem(STORAGE_KEYS.USER_MODEL);
-      if (storedUserModel) {
-        this.state.userModel = { ...DEFAULT_USER_MODEL, ...JSON.parse(storedUserModel) };
-      }
+      const userModel = this.readObject(STORAGE_KEYS.USER_MODEL);
+      if (userModel) this.state.userModel = { ...DEFAULT_USER_MODEL, ...userModel };
 
-      const storedGoals = localStorage.getItem(STORAGE_KEYS.GOALS);
-      if (storedGoals) this.state.goals = JSON.parse(storedGoals);
+      const user = this.readObject(STORAGE_KEYS.USER);
+      if (user && typeof user.id === 'string') this.state.user = user as unknown as UserProfile;
 
-      const storedTasks = localStorage.getItem(STORAGE_KEYS.TASKS);
-      if (storedTasks) this.state.tasks = JSON.parse(storedTasks);
-
-      const storedSessions = localStorage.getItem(STORAGE_KEYS.SESSIONS);
-      if (storedSessions) this.state.sessions = JSON.parse(storedSessions);
-
-      const storedNotes = localStorage.getItem(STORAGE_KEYS.NOTES);
-      if (storedNotes) this.state.notes = JSON.parse(storedNotes);
-
-      const storedDecks = localStorage.getItem(STORAGE_KEYS.DECKS);
-      if (storedDecks) this.state.decks = JSON.parse(storedDecks);
-
-      const storedFlashcards = localStorage.getItem(STORAGE_KEYS.FLASHCARDS);
-      if (storedFlashcards) this.state.flashcards = JSON.parse(storedFlashcards);
-
-      const storedCalibration = localStorage.getItem(STORAGE_KEYS.CALIBRATION);
-      if (storedCalibration) this.state.calibrationLog = JSON.parse(storedCalibration);
+      this.state.goals = this.readList(STORAGE_KEYS.GOALS, this.state.goals);
+      this.state.tasks = this.readList(STORAGE_KEYS.TASKS, this.state.tasks);
+      this.state.sessions = this.readList(STORAGE_KEYS.SESSIONS, this.state.sessions);
+      this.state.notes = this.readList(STORAGE_KEYS.NOTES, this.state.notes);
+      this.state.decks = this.readList(STORAGE_KEYS.DECKS, this.state.decks);
+      this.state.flashcards = this.readList(STORAGE_KEYS.FLASHCARDS, this.state.flashcards);
+      this.state.calibrationLog = this.readList(STORAGE_KEYS.CALIBRATION, this.state.calibrationLog);
 
       const lastTab = localStorage.getItem(STORAGE_KEYS.LAST_TAB);
       if (lastTab && this.isValidTab(lastTab)) {
@@ -367,32 +396,50 @@ class StateManager {
     });
   }
 
+  /** The 5s timer alone loses edits made just before a tab is closed or backgrounded (mobile). */
+  private setupFlushOnHide(): void {
+    window.addEventListener('pagehide', () => this.persist());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.persist();
+    });
+  }
+
   private startPersistence(): void {
     this.persistenceTimer = window.setInterval(() => {
       this.persist();
     }, 5000);
   }
 
-  public persist(): void {
-    try {
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(this.state.settings));
-      if (this.state.userModel) {
-        localStorage.setItem(STORAGE_KEYS.USER_MODEL, JSON.stringify(this.state.userModel));
+  /**
+   * Writes every key independently so one that hits the quota cannot stop the rest.
+   * Returns false if any write failed.
+   */
+  public persist(): boolean {
+    const entries: Array<[string, () => string | null]> = [
+      [STORAGE_KEYS.SETTINGS, () => JSON.stringify(this.state.settings)],
+      [STORAGE_KEYS.USER_MODEL, () => (this.state.userModel ? JSON.stringify(this.state.userModel) : null)],
+      [STORAGE_KEYS.USER, () => (this.state.user ? JSON.stringify(this.state.user) : null)],
+      [STORAGE_KEYS.GOALS, () => JSON.stringify(this.state.goals)],
+      [STORAGE_KEYS.TASKS, () => JSON.stringify(this.state.tasks)],
+      [STORAGE_KEYS.SESSIONS, () => JSON.stringify(this.state.sessions)],
+      [STORAGE_KEYS.NOTES, () => JSON.stringify(this.state.notes)],
+      [STORAGE_KEYS.DECKS, () => JSON.stringify(this.state.decks)],
+      [STORAGE_KEYS.FLASHCARDS, () => JSON.stringify(this.state.flashcards)],
+      [STORAGE_KEYS.CALIBRATION, () => JSON.stringify(this.state.calibrationLog)],
+      [STORAGE_KEYS.LAST_TAB, () => this.state.currentTab],
+      [STORAGE_KEYS.ONBOARDING_COMPLETE, () => (this.state.onboardingStep >= 3 ? 'true' : null)],
+    ];
+    let ok = true;
+    for (const [key, serialize] of entries) {
+      try {
+        const value = serialize();
+        if (value !== null && !this.writeKey(key, value)) ok = false;
+      } catch (error) {
+        console.error(`Failed to serialize "${key}":`, error);
+        ok = false;
       }
-      localStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(this.state.goals));
-      localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(this.state.tasks));
-      localStorage.setItem(STORAGE_KEYS.SESSIONS, JSON.stringify(this.state.sessions));
-      localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(this.state.notes));
-      localStorage.setItem(STORAGE_KEYS.DECKS, JSON.stringify(this.state.decks));
-      localStorage.setItem(STORAGE_KEYS.FLASHCARDS, JSON.stringify(this.state.flashcards));
-      localStorage.setItem(STORAGE_KEYS.CALIBRATION, JSON.stringify(this.state.calibrationLog));
-      localStorage.setItem(STORAGE_KEYS.LAST_TAB, this.state.currentTab);
-      if (this.state.onboardingStep >= 3) {
-        localStorage.setItem(STORAGE_KEYS.ONBOARDING_COMPLETE, 'true');
-      }
-    } catch (error) {
-      console.error('Failed to persist state:', error);
     }
+    return ok;
   }
 
   private applySettings(): void {
@@ -428,6 +475,7 @@ class StateManager {
 
   setUser(user: UserProfile | null): void {
     this.state.user = user;
+    this.persist();
     this.notify();
   }
 
@@ -445,7 +493,7 @@ class StateManager {
 
   setCurrentTab(tab: TabId): void {
     this.state.currentTab = tab;
-    localStorage.setItem(STORAGE_KEYS.LAST_TAB, tab);
+    this.writeKey(STORAGE_KEYS.LAST_TAB, tab);
     this.notify();
   }
 
@@ -462,7 +510,7 @@ class StateManager {
   setOnboardingStep(step: number): void {
     this.state.onboardingStep = step;
     if (step >= 3) {
-      localStorage.setItem(STORAGE_KEYS.ONBOARDING_COMPLETE, 'true');
+      this.writeKey(STORAGE_KEYS.ONBOARDING_COMPLETE, 'true');
     }
     this.notify();
   }
@@ -1153,6 +1201,13 @@ class StateManager {
     this.undoStack = [];
     this.redoStack = [];
     this.persist();
+    // persist() only writes these keys when set; without removal a reload resurrects the old profile / skips onboarding.
+    try {
+      localStorage.removeItem(STORAGE_KEYS.USER);
+      localStorage.removeItem(STORAGE_KEYS.ONBOARDING_COMPLETE);
+    } catch {
+      /* storage blocked */
+    }
     this.notify();
   }
 

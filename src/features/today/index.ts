@@ -4,7 +4,16 @@ import { eventBus } from '../../core/events.js';
 import type { StudySession, Task, Goal, VirtualForest, VirtualTree, AmbientSoundType } from '../../core/types.js';
 import { toastSuccess } from '../../ui/components/Toast.js';
 import { createIcons } from '../../ui/icons.js';
+import { maybeStartTutorial } from '../../features/tutorial/index.js';
 import { TREE_SPECIES, AMBIENT_SOUNDS } from '../../core/config.js';
+import { rankQueue, nextFifteen, streakInfo, dayIndex, type QueueSnapshot } from './queue.js';
+import { buildCountdown, countdownTasks } from './countdown.js';
+import { buildMission, type MissionSnapshot } from './missions.js';
+import { syncAchievements } from './achievements.js';
+import { db } from '../../core/db.js';
+import { MASTERED_BOX, type MasteryRecord } from '../../core/mastery.js';
+
+const MISSION_XP = 20;
 
 type TreeSpeciesId = (typeof TREE_SPECIES)[number]['id'];
 type AmbientSoundId = AmbientSoundType;
@@ -632,15 +641,24 @@ export function todayFeature(): HTMLElement {
 
   container.innerHTML = `
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" id="metrics-grid"></div>
+    <div class="space-y-3" id="queue-mount"></div>
+    <div id="countdown-mount"></div>
+    <div id="mission-mount"></div>
     <div class="grid gap-4 lg:grid-cols-3" id="main-grid">
       <section class="lg:col-span-2 space-y-4" id="primary-section"></section>
       <section class="space-y-4" id="secondary-section"></section>
     </div>
+    <div id="achievements-mount"></div>
   `;
 
   const metricsGrid = container.querySelector('#metrics-grid') as HTMLDivElement;
   const primarySection = container.querySelector('#primary-section') as HTMLElement;
   const secondarySection = container.querySelector('#secondary-section') as HTMLElement;
+  const queueMount = container.querySelector('#queue-mount') as HTMLElement;
+  const missionMount = container.querySelector('#mission-mount') as HTMLElement;
+  const countdownMount = container.querySelector('#countdown-mount') as HTMLElement;
+  const achievementsMount = container.querySelector('#achievements-mount') as HTMLElement;
+  let tutorialChecked = false;
 
   function render(): void {
     const { user, settings } = state.getState();
@@ -651,6 +669,14 @@ export function todayFeature(): HTMLElement {
     renderMetrics(metricsGrid, sessions, tasks, user);
     renderPrimarySection(primarySection, sessions, tasks, goals, settings);
     renderSecondarySection(secondarySection, tasks, goals);
+    if (!tutorialChecked) {
+      tutorialChecked = true;
+      void maybeStartTutorial();
+    }
+    renderQueueBar(queueMount, sessions, tasks, goals);
+    renderCountdown(countdownMount);
+    renderMission(missionMount, sessions, tasks, goals);
+    void renderAchievements(achievementsMount);
     createIcons();
   }
 
@@ -1188,6 +1214,326 @@ export function todayFeature(): HTMLElement {
         router.navigate(target.dataset.nav as any);
       });
     });
+  }
+
+  // ----------------------------------------------------------------- Queue bar (What to do now)
+  function renderQueueBar(mount: HTMLElement, sessions: StudySession[], tasks: Task[], goals: Goal[]): void {
+    const now = Date.now();
+    const st = state.getState();
+
+    // Count flashcards due today
+    const flashcardsDue = st.flashcards.filter(f => f.dueDate <= now).length;
+
+    // Build mastery due from decks
+    const masteryDue = st.decks
+      .filter((d: any) => d.dueCount && d.dueCount > 0)
+      .map((d: any) => ({ setId: d.id, title: d.name, due: d.dueCount }));
+
+    const streak = streakInfo(sessions.map(s => s.startedAt), now);
+
+    const snapshot: QueueSnapshot = {
+      now,
+      tasks: tasks.map(t => ({ id: t.id, title: t.title, subject: t.subject, dueDate: t.dueDate, estimatedMinutes: t.estimatedMinutes ?? 25, status: t.status, priority: t.priority ?? 'medium' })),
+      goals: goals.map(g => ({ id: g.id, title: g.title, subject: g.subject, deadline: g.deadline, status: g.status })),
+      flashcardsDue,
+      masteryDue,
+      streak,
+    };
+
+    const queue = rankQueue(snapshot);
+
+    // "Next 15 Minutes" card
+    const item = nextFifteen(queue, 0);
+    const nextFifteenHtml = item ? `
+      <div class="card p-5 border-l-4 border-[var(--color-warning)] bg-[var(--color-warning-soft)]/40">
+        <div class="flex items-start justify-between gap-4">
+          <div class="flex-1">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-[var(--color-warning)] text-white">Next 15 min</span>
+              <h3 class="font-semibold text-[var(--color-text)]">${escHtml(item.title)}</h3>
+            </div>
+            <p class="text-sm text-[var(--color-muted)]">${escHtml(item.reason)} · ~${item.minutes} min</p>
+          </div>
+          <button data-qb-action="${item.action.tab}" class="btn-primary shrink-0" ${item.action.params?.set ? `data-set="${escHtml(item.action.params.set)}"` : ''}>${item.action.label}</button>
+        </div>
+      </div>
+    ` : '';
+
+    // Full queue list (collapsed)
+    const queueHtml = queue.map((q, i) => `
+      <div class="flex items-center justify-between p-3 rounded-lg hover:bg-[var(--color-border)]/30 transition-colors cursor-pointer group" data-qb-row="${i}" data-qb-tab="${q.action.tab}" ${q.action.params?.set ? `data-qb-set="${escHtml(q.action.params.set)}"` : ''}>
+        <div class="flex-1">
+          <div class="font-medium text-[var(--color-text)]">${escHtml(q.title)}</div>
+          <div class="text-xs text-[var(--color-muted)]">${escHtml(q.reason)} · ${q.minutes} min</div>
+        </div>
+        <div class="text-[var(--color-accent)] font-medium">+${q.score}</div>
+      </div>
+    `).join('');
+
+    const bar = document.createElement('div');
+    bar.className = 'space-y-3';
+    bar.id = 'queue-bar';
+    bar.innerHTML = `
+      <div class="flex items-center justify-between border-b border-[var(--color-border)] pb-2">
+        <div>
+          <div class="font-bold text-lg text-[var(--color-text)] mb-0.5">What to do now</div>
+          <div class="text-xs text-[var(--color-muted)]">Ranked next-best actions for your session</div>
+        </div>
+        <button id="queue-collapse" class="btn-ghost btn-sm" title="Toggle queue details" aria-label="Toggle queue details"><i data-lucide="chevron-down" class="w-4 h-4"></i></button>
+      </div>
+      ${nextFifteenHtml}
+      <div id="queue-details" class="space-y-2 ${queue.length <= 1 ? 'hidden' : ''}">
+        ${queueHtml}
+      </div>
+    `;
+
+    mount.replaceChildren(bar);
+
+    // Handlers
+    bar.querySelectorAll('[data-qb-row]').forEach(row => {
+      row.addEventListener('click', () => {
+        const tab = (row as HTMLElement).dataset.qbTab as any;
+        const setId = (row as HTMLElement).dataset.qbSet;
+        if (tab === 'mastery' && setId) {
+          router.navigate('mastery', { set: setId });
+        } else {
+          router.navigate(tab);
+        }
+      });
+    });
+    bar.querySelector('[data-qb-action]')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget as HTMLElement;
+      const tab = btn.dataset.qbAction as any;
+      const setId = btn.dataset.set;
+      if (tab === 'mastery' && setId) {
+        router.navigate('mastery', { set: setId });
+      } else {
+        router.navigate(tab);
+      }
+    });
+    bar.querySelector('#queue-collapse')?.addEventListener('click', () => {
+      const details = bar.querySelector('#queue-details');
+      details?.classList.toggle('hidden');
+    });
+  }
+
+  // ----------------------------------------------------------------- Smart countdown
+  function renderCountdown(mount: HTMLElement): void {
+    const st = state.getState();
+    const now = Date.now();
+    const plan = buildCountdown(
+      st.goals.map(g => ({ id: g.id, title: g.title, subject: g.subject, deadline: g.deadline, targetHours: g.targetHours, status: g.status })),
+      st.sessions.map(s => ({ subject: s.subject, startedAt: s.startedAt, actualMinutes: s.actualMinutes || 0 })),
+      now,
+    );
+    if (plan.rows.length === 0) {
+      mount.innerHTML = '';
+      return;
+    }
+
+    const toneClass: Record<string, string> = {
+      retrieval: 'text-[var(--color-danger)]',
+      review: 'text-[var(--color-warning)]',
+      learning: 'text-[var(--color-accent)]',
+    };
+    const drafts = countdownTasks(plan.imminent, st.tasks.map(t => t.title), now);
+
+    mount.innerHTML = `
+      <div class="card">
+        <div class="card-header flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[var(--color-border)] pb-3">
+          <div>
+            <div class="card-title flex items-center gap-2"><i data-lucide="timer" class="w-5 h-5 text-[var(--color-accent)]"></i><span>Exam Countdown</span></div>
+            <div class="card-description">${plan.focusOrder.length ? `Focus order: ${plan.focusOrder.map(escHtml).join(' → ')}` : 'Upcoming deadlines'}</div>
+          </div>
+          ${drafts.length ? `<button class="btn btn-primary text-xs" id="countdown-add-tasks">Add ${drafts.length} retrieval task${drafts.length === 1 ? '' : 's'}</button>` : ''}
+        </div>
+        <div class="card-content space-y-2">
+          ${plan.rows.slice(0, 5).map(r => `
+            <div class="flex items-center justify-between gap-3 text-sm">
+              <div class="min-w-0">
+                <div class="font-medium text-[var(--color-text)] truncate">${escHtml(r.title)}</div>
+                <div class="text-xs ${toneClass[r.phase.tone] ?? ''} font-semibold">${escHtml(r.phase.label)}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-mono font-bold">${r.days === 0 ? 'Today' : `${r.days}d`}</div>
+                <div class="text-xs ${r.onTrack ? 'text-[var(--color-success)]' : 'text-[var(--color-muted)]'}">${r.onTrack ? 'On track' : `${r.perDay} min/day needed`}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+
+    mount.querySelector('#countdown-add-tasks')?.addEventListener('click', () => {
+      // Re-derive at click time so a double click cannot add duplicates.
+      const fresh = countdownTasks(plan.imminent, state.getState().tasks.map(t => t.title), Date.now());
+      fresh.forEach(d => state.addTask({
+        title: d.title,
+        subject: d.subject,
+        dueDate: d.dueDate,
+        estimatedMinutes: 25,
+        status: 'todo',
+        priority: 'high',
+        tags: ['exam-prep'],
+      }));
+      if (fresh.length) toastSuccess(`Added ${fresh.length} retrieval task${fresh.length === 1 ? '' : 's'}`);
+    });
+  }
+
+  // ----------------------------------------------------------------- Daily mission
+  function renderMission(mount: HTMLElement, sessions: StudySession[], tasks: Task[], goals: Goal[]): void {
+    const now = Date.now();
+    const today = dayIndex(now);
+    const todaysSessions = sessions.filter(s => dayIndex(s.startedAt) === today);
+
+    const minutesToday = todaysSessions.reduce((sum, s) => sum + (s.actualMinutes || 0), 0);
+
+    // Count cards answered today from sessions with cards mode
+    const answersToday = todaysSessions.filter(s => s.mode === 'cards').length;
+
+    const snapshot: MissionSnapshot = {
+      now,
+      tasks: tasks.map(t => ({ id: t.id, title: t.title, dueDate: t.dueDate, status: t.status, completedAt: t.completedAt })),
+      goals: goals.map(g => ({ id: g.id, title: g.title, deadline: g.deadline, status: g.status })),
+      minutesToday,
+      answersToday,
+    };
+
+    const mission = buildMission(snapshot);
+
+    // Award the completion bonus once per local day.
+    if (mission.complete) {
+      const key = `sh-mission-xp-${today}`;
+      try {
+        if (!localStorage.getItem(key)) {
+          localStorage.setItem(key, '1');
+          state.addXP(MISSION_XP);
+          toastSuccess(`Daily mission complete! +${MISSION_XP} XP`);
+        }
+      } catch { /* storage unavailable: skip the bonus rather than award it repeatedly */ }
+    }
+
+    const missionHtml = `
+      <div class="card p-5 border-l-4 border-[var(--color-accent)] bg-[var(--color-accent-soft)]/40">
+        <div class="card-header flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[var(--color-border)] pb-3">
+          <div>
+            <div class="card-title flex items-center gap-2">
+              <i data-lucide="target" class="w-5 h-5 text-[var(--color-accent)]"></i>
+              <span>Daily Mission</span>
+            </div>
+            <div class="card-description">${escHtml(mission.headline)}</div>
+          </div>
+          <div class="text-xs font-bold text-[var(--color-accent)]">${mission.doneCount}/${mission.objectives.length} objectives</div>
+        </div>
+        <div class="card-content space-y-2">
+          ${mission.objectives.map(o => `
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex-1 min-w-0">
+                <div class="text-sm font-medium text-[var(--color-text)]">${escHtml(o.label)}</div>
+                <div class="w-full bg-[var(--color-border)]/50 h-2 rounded-full overflow-hidden">
+                  <div class="bg-[var(--color-accent)] h-2 rounded-full" style="width: ${o.percent}%"></div>
+                </div>
+              </div>
+              <span class="text-xs font-mono text-[var(--color-muted)]">${o.value}/${o.target}</span>
+            </div>
+          `).join('')}
+        </div>
+        ${mission.complete ? `<div class="pt-3 border-t border-[var(--color-border)] text-xs text-[var(--color-success)] font-medium">Mission complete! +${MISSION_XP} XP</div>` : ''}
+      </div>
+    `;
+
+    mount.innerHTML = missionHtml;
+  }
+
+  // ----------------------------------------------------------------- Achievements
+  async function renderAchievements(mount: HTMLElement): Promise<void> {
+    const st = state.getState();
+    const { user } = st;
+
+    const completedTasks = st.tasks.filter(t => t.status === 'done');
+    const tasksDoneEarly = completedTasks.filter(t => t.completedAt !== undefined && t.dueDate !== undefined && t.completedAt < t.dueDate).length;
+    const perfectQuiz = st.quizAttempts.some(a => a.percentage >= 100);
+
+    // Items the learner has taken to the top Leitner boxes, across every study set.
+    let masteredItems = 0;
+    try {
+      masteredItems = (await db.entries<MasteryRecord>('mastery')).filter(([, r]) => r.box >= MASTERED_BOX).length;
+    } catch { /* storage unavailable: leave the badge locked */ }
+
+    const snapshot: any = {
+      tasksDone: completedTasks.length,
+      tasksDoneEarly,
+      goalsCompleted: st.goals.filter(g => g.status === 'completed').length,
+      perfectQuiz,
+      streak: user?.currentStreak ?? 0,
+      flashcards: st.flashcards.length,
+      flashcardsGraduated: st.flashcards.filter(f => (f.interval ?? 0) > 1).length,
+      notes: st.notes.length,
+      quizAttempts: st.quizAttempts.length,
+      sessions: st.sessions.length,
+      totalMinutes: st.sessions.reduce((sum, s) => sum + (s.actualMinutes || 0), 0),
+      aiChats: st.aiChats.length,
+      mockTests: st.mockTests.length,
+      plannedGoals: st.goals.filter(g => g.aiPlan || g.milestones.length > 0).length,
+      masteredItems,
+    };
+
+    const { results, newlyUnlocked } = await syncAchievements(snapshot);
+
+    const badgesHtml = results.map(r => `
+      <div class="flex items-center gap-3 p-3 rounded-lg ${r.earned ? 'bg-[var(--color-success)]/10 border border-[var(--color-success)]/30' : 'bg-[var(--color-border)]/20 border border-[var(--color-border)]/40'}">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center ${r.earned ? 'bg-[var(--color-success)]' : 'bg-[var(--color-border)]/50'}">
+          <i data-lucide="${escHtml(r.icon)}" class="w-4 h-4 ${r.earned ? 'text-white' : 'text-[var(--color-muted)]'}"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="text-sm font-medium text-[var(--color-text)] ${r.earned ? '' : 'opacity-50'}">${escHtml(r.title)}</div>
+          <div class="text-xs text-[var(--color-muted)] opacity-70">${escHtml(r.desc)}</div>
+        </div>
+        <span class="text-xs font-bold ${r.earned ? 'text-[var(--color-success)]' : 'text-[var(--color-muted)]'}">${r.earned ? 'Earned' : 'Locked'}</span>
+      </div>
+    `).join('');
+
+    const newlyUnlockedHtml = newlyUnlocked.length > 0 ? `
+      <div class="pt-3 border-t border-[var(--color-border)]">
+        <div class="text-xs font-bold text-[var(--color-accent)] mb-2">Newly unlocked badges!</div>
+        <div class="flex gap-2 overflow-x-auto">
+          ${newlyUnlocked.map(r => `
+            <span class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[var(--color-accent)]/10 border border-[var(--color-accent)]/30 whitespace-nowrap">
+              <i data-lucide="${escHtml(r.icon)}" class="w-4 h-4 text-[var(--color-accent)]"></i>
+              <span class="text-xs font-medium text-[var(--color-text)]">${escHtml(r.title)}</span>
+            </span>
+          `).join('')}
+        </div>
+      </div>
+    ` : '';
+
+    mount.innerHTML = `
+      <div class="card">
+        <div class="card-header flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[var(--color-border)] pb-3">
+          <div>
+            <div class="card-title flex items-center gap-2">
+              <span class="text-xl">🏆</span>
+              <span>Achievements</span>
+            </div>
+            <div class="card-description">${results.filter(r => r.earned).length} of ${results.length} badges earned</div>
+          </div>
+        </div>
+        <div class="card-content grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          ${badgesHtml}
+        </div>
+        ${newlyUnlockedHtml}
+      </div>
+    `;
+    createIcons();
+
+    // Toast newly unlocked badges (syncAchievements only reports each badge once)
+    newlyUnlocked.forEach(r => {
+      setTimeout(() => toastSuccess(`Badge unlocked: ${r.title}!`), 500);
+    });
+  }
+
+  function escHtml(s: string): string {
+    return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
   }
 
   function getRecentSessions(): StudySession[] {

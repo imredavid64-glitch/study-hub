@@ -1,322 +1,92 @@
-# Study Hub - Complete Implementation
+# Study Hub v2
 
-## Overview
+Study Hub is a local-first study app that runs in the browser (and installs as a PWA). It combines planning, spaced-repetition flashcards, quizzes, notes, notebooks that chat with your own sources, mini-games, learning paths and analytics in one place. It is written in vanilla TypeScript (no UI framework), bundled with Vite, tested with Vitest and Playwright.
 
-Study Hub is a **full-featured academic productivity platform** that provides comprehensive study management, AI-powered assistance, and real-time cloud sync. This implementation integrates the original Study Hub application with advanced features including:
+## Tabs
 
-- **Gemini AI Integration** for intelligent tutoring
-- **Cloud Migration** with Supabase for cross-device synchronization
-- **Focus Audio System** with adaptive background sounds
-- **Warm-up Games** for mental preparation
-- **Real-time Analytics** with comprehensive tracking
-- **Phone Connectivity** and scanning capabilities
+There are 24 tabs, defined in `src/core/config.ts` (`TABS`), shown grouped in the navigation:
 
-## Features Implemented
+| Group | Tabs |
+| --- | --- |
+| Home | Today, Plan, Coursework |
+| Study | Learn, Library, Mastery, Arcade, Warm-up, Question Banks |
+| Courses | Paths, Code Quest, Sim Lab, Video Lessons, Speak |
+| Create | Notes, Notebooks, Workspace |
+| Insights | Analytics, Coach, AI Lab (marked advanced) |
+| Community | Social, Groups |
+| System | Export, Settings |
 
-### Core Academic Tools (Original)
-✅ **Planning & Organization**: Goals, tasks, daily study load, auto study planning
-✅ **Focus Management**: Pomodoro timer with 25/5 min cycles, deep work sessions
-✅ **Flashcards**: Spaced repetition system with SRS algorithm, deck management
-✅ **Quizzes & Testing**: 5 subject quiz banks, mock exams with countdown
-✅ **Active Recall**: Prompt generator, blurt training, score analysis
-✅ **Notes**: Smart markdown preview, search, tagging
-✅ **Assignment Tracking**: Grade forecasts, progress tracking
-✅ **Coaching**: Daily reflections, essay feedback, insights
-✅ **AI Integration**: Offline AI tools for summaries, explanations, Q&A
-✅ **AI Tutor Chat**: Grounded in user's own notes and flashcards
-✅ **Notebooks**: NotebookLM-style chat over your own sources (paste, TXT/MD, PDF, web pages) with `[n]` citations that open the exact passage; stored on-device, works as passage search without AI. Audio overview (two-host spoken summary) with optional server text-to-speech, Mastery→Notebook (missed cards show their source passage), and Make flashcards from a source, selected text or a cited passage (offline heuristic generator, or AI with validation; cards keep a link to their passage). Full backup/restore in Settings. Optional self-hosted Open Notebook (REST) adapter; endpoints verified against server source. Local `/api` for URL import, AI, and TTS: `npm run dev:api`. `npm run build` = `vite build`; `npm run typecheck` is clean, so `npm run build:strict` works.
-✅ **Analytics**: Charts, mastery progress, activity heatmaps
-✅ **Mobile Support**: Touch-enabled interface
+Each tab lives in `src/features/<tab>/`, shared UI is in `src/ui`, and state/storage/AI clients are in `src/core`.
 
-### Advanced Features (New Implementation)
-✅ **Gemini AI Chat**: Real AI integration with usage guidance rules
-✅ **Focus Audio System**: Adaptive background music (white noise, lofi, nature)
-✅ **Warm-up Games**: Arithmetic, voice reading, memory addition, word jumble
-✅ **Cloud Sync**: Real-time synchronization across devices via Supabase
-✅ **Phone Connectivity**: Camera access, voice input, OCR scanning
-✅ **Real-time Analytics**: Live dashboards with event tracking
-✅ **User Data Migration**: Seamless transition from localStorage to cloud
+## Quick start
 
-## Technical Architecture
-
-### File Structure
-```
-Study Hub/
-├── index.html              (Main application shell)
-├── app.js                  (Core application logic)
-├── styles.css              (Styling and responsive design)
-├── cloud-core.js           (Cloud infrastructure)
-├── build.js                (Build validation)
-├── README.md               (This documentation)
-└── package.json            (Node.js package metadata)
-```
-
-### Key Components
-
-#### 1. Cloud Infrastructure (`cloud-core.js`)
-- **Supabase Integration**: Client initialization and database schema management
-- **Event Bus System**: Real-time communication between components
-- **Cloud Sync Manager**: Two-way synchronization with conflict resolution
-- **User Manager**: Consistent user identification across devices
-- **Analytics Tracker**: Comprehensive user behavior tracking
-
-#### 2. Application Core (`app.js`)
-- **Vanilla JavaScript SPA**: Single-page application with no build steps
-- **State Management**: Complex hydration/dehydration for local persistence
-- **AI Integration**: Gemini API calls for intelligent tutoring
-- **Audio System**: Focus music with adaptive playback
-- **Game Systems**: Warm-up games for mental preparation
-
-#### 3. User Interface (`index.html`, `styles.css`)
-- **Responsive Design**: Mobile-first approach for all screen sizes
-- **Tab Navigation**: 11 main tabs (Dashboard, Planner, Sessions, etc.)
-- **Modern UI**: Glass-morphism design with accessibility focus
-
-## Setup & Installation
-
-### Cloud backend (Supabase + Vercel)
-Cloud sync, leaderboards, and study-mate matching need three one-time steps:
-enable anonymous sign-ins, apply the RLS migration, and add the service key.
-Follow the runbook: **[docs/supabase-setup.md](docs/supabase-setup.md)**.
-
-### Full documentation
-For the complete reference — purpose, target audience, every feature,
-architecture, installation guides (browser / desktop / mobile), user manual,
-configuration & environment variables, deployment, CI, the security model,
-and troubleshooting — see **[docs/PROJECT_DOCUMENTATION.md](docs/PROJECT_DOCUMENTATION.md)**.
-
-### Security
-See **[SECURITY.md](SECURITY.md)** for the data model, secrets inventory, and
-known tradeoffs.
-
-### Quick Start
 ```bash
-# Install dependencies (if any)
 npm install
-
-# Run build validation
-node build.js
-
-# Open in browser
-open index.html
-
-# Or serve with static server
-python3 -m http.server 8080
-# Then visit: http://localhost:8080
+npm run dev        # Vite dev server (proxies /api to the optional local API on :3210)
+npm run build      # tsc && vite build -> dist/
+npm test           # Vitest unit tests (vitest run)
 ```
 
-### Requirements
-- Modern browser (Chrome 90+, Firefox 88+, Safari 14+, Edge 90+)
-- Internet connection for cloud features
-- Microphone and camera access for phone connectivity features
+Optional local API (AI proxy, text-to-speech, URL import), used together with `npm run dev`:
 
-## Usage Instructions
-
-### First Time Setup
-1. **Open the app** in your browser
-2. **Allow permissions** for camera/microphone (when prompted)
-3. **Sign in/create profile** using the Settings tab
-4. **Load demo data** using the "Load Demo Data" button (Dashboard)
-5. **Enable cloud sync** - the app will automatically connect to Supabase
-
-### Getting Started Workflow
-1. **Create Goals** (Planner tab) - Set academic objectives
-2. **Log Sessions** (Sessions tab) - Use Pomodoro timer
-3. **Review Flashcards** (Flashcards tab) - Practice with spaced repetition
-4. **Generate Recall Prompts** (Recalls tab) - Active recall practice
-5. **Use AI Tutor** (AI Lab tab) - Get guided assistance
-6. **Track Progress** (Analytics tab) - Monitor improvement
-
-## Key Features Demonstration
-
-### 1. Gemini AI Chat with Guidance Rules
-```
-User: "How do I solve quadratic equations?"
-
-AI Response (Example):
-"Based on your study data...
-
-Step 1: Identify the coefficients a, b, c
-Step 2: Apply the quadratic formula: x = (-b ± √(b² - 4ac)) / 2a
-Step 3: Calculate discriminant (b² - 4ac)
-Step 4: Find two solutions
-
-Try this problem: Solve x² + 5x + 6 = 0
-
-Memory hook: Practice by solving one similar problem aloud without notes."
-```
-
-### 2. Adaptive Focus Audio
-
-#### Focus Mode
-- **White Noise**: 40dB ambient sound
-- **Lofi Beats**: Gentle background rhythm
-- **Nature Sounds**: Calming environmental audio
-
-#### Break Mode
-- **Low Volume**: 20dB background music
-- **Automatic Transition**: Smooth fade-out after 1 minute
-- **Focus Reset**: Returns to focus mode automatically
-
-### 3. Warm-up Games
-
-#### Arithmetic (Hard Mode)
-- **20 Problems**: Timed challenge (30 seconds)
-- **Progressive Difficulty**: 1-10 → 10-100 → 50-100
-- **Instant Feedback**: Correct/incorrect indicators
-- **Score Tracking**: Accuracy and speed metrics
-
-#### Voice Reading
-- **Literature Selection**: Classic passages
-- **Speech Recognition**: 95%+ accuracy
-- **Note Generation**: Automatic transcription
-- ** fluency Scoring**: Pacing and comprehension metrics
-
-### 4. Cross-Device Synchronization
-
-#### Local Storage + Cloud Sync
-- **Primary Storage**: Browser localStorage (fast access)
-- **Secondary Storage**: Supabase cloud (backup + sync)
-- **Event-Driven Updates**: Real-time changes across devices
-- **Conflict Resolution**: Automatic merge when conflicts occur
-
-#### Phone Connectivity
-- **Camera Scanning**: OCR for note extraction
-- **Voice Input**: Text-to-speech transcription
-- **Push Notifications**: Reminders and updates
-- **Offline Mode**: Cached data with sync on reconnection
-
-## Analytics & User Insights
-
-### Real-time Dashboard
-- **Study Time Chart**: Daily/weekly study hours
-- **Task Completion**: Progress on goals and assignments
-- **Subject Mastery**: Individual subject performance
-- **Activity Heatmap**: Study patterns and consistency
-
-### Advanced Analytics
-- **Predictive Insights**: Future performance trends
-- **Learning Paths**: Optimal study sequence recommendations
-- **Weakness Analysis**: Automated identification of improvement areas
-- **Social Learning**: Comparison with other students (optional)
-
-## Development & Testing
-
-### Testing Strategy
 ```bash
-# Run the build validation
-node build.js
-
-# Test offline functionality
-# Test cloud sync capabilities
-# Test audio system
-# Test AI integration
-# Test mobile responsiveness
+npm run dev:api    # scripts/dev-api.cjs, port 3210 (override with DEV_API_PORT)
 ```
 
-### Local Development
+End-to-end tests (Playwright runs against `npm run preview` on port 4173, so build first):
+
 ```bash
-# Test with Chrome DevTools (F12)
-# Monitor console for errors
-# Use Lighthouse for performance auditing
-# Test with mobile devices (Chrome DevTools device toolbar)
+npx playwright install
+npm run build
+npx playwright test --workers=1
 ```
 
-## Deployment
+Other scripts: `npm run typecheck`, `npm run lint`, `npm run format`, `npm run preview`.
 
-### For Production
-```bash
-# Build static files
-# Deploy to web server (Nginx, Apache, Cloudflare Pages)
-# Configure SSL certificates
-# Set up environment variables
-# Initialize Supabase project
-```
+## Keyboard shortcuts
 
-### Docker Deployment (Optional)
-```dockerfile
-FROM nginx:alpine
-COPY index.html /usr/share/nginx/html/
-COPY app.js /usr/share/nginx/html/
-COPY styles.css /usr/share/nginx/html/
-COPY cloud-core.js /usr/share/nginx/html/
-EXPOSE 80
-```
+Press `?` anywhere (outside a text field) to open the in-app list (`src/ui/shortcutsHelp.ts`).
 
-## Customization
+| Where | Keys | Action |
+| --- | --- | --- |
+| Anywhere | `?` | Show shortcut help |
+| Anywhere | `Ctrl/Cmd` + `K` | Command palette |
+| Anywhere | `Ctrl/Cmd` + `1`-`9` | Jump to tabs 1-9 (Today ... Question Banks) |
+| Anywhere | `Esc` | Close dialog or palette |
+| Flashcard review (Learn, cards) | `R` / `Enter` / `Space` | Reveal answer |
+| Flashcard review | `1` / `3` / `5` | Rate the card after revealing |
+| Multiple choice (Mastery, Path) | `1`-`4` | Pick that answer |
+| Video lessons | `Space` | Play / pause |
+| Video lessons | `Left` / `Right` | Seek 5 seconds |
+| Video lessons | `0`-`9` | Jump to 0%-90% |
+| Whiteboard (Workspace) | `V` `P` `H` `E` | Select, pen, highlighter, eraser |
+| Whiteboard | `R` `O` `L` `A` | Rectangle, ellipse, line, arrow |
+| Whiteboard | `T` `S` `I` | Text, sticky note, image |
+| Whiteboard | `Ctrl/Cmd` + `Z` (+ `Shift` to redo) | Undo |
+| Whiteboard | `Delete` / `Backspace`, `Esc` | Delete selection, deselect |
+| Pages editor (Workspace) | `/` | Block menu (start of a line) |
+| Pages editor | `[[` | Link to another page |
+| Pages editor | `Ctrl/Cmd` + `B` / `I` / `E` / `K` | Bold, italic, code, link |
+| Pages editor | `Tab` / `Shift+Tab` | Indent / outdent block |
+| Pages editor | `Ctrl/Cmd` + `Shift` + `Up/Down` | Move block |
+| Notes board (Workspace) | `Alt` + `Up/Down` | Move the focused note |
+| Notebook chat | `Enter` / `Shift+Enter` | Send / new line |
 
-### Theme Customization
-```css
-:root {
-  --accent: #your-brand-color;
-  --bg: #your-background;
-  --ink: #your-text-color;
-}
-```
+Single-key shortcuts are ignored while typing in a field.
 
-### AI Integration
-```javascript
-// Customize Gemini API behavior
-const geminiConfig = {
-  temperature: 0.7,      // Creativity level
-  maxTokens: 1000,      // Response length
-  guidanceStrictness: 0.9 // How strictly to enforce guidance rules
-};
-```
+## Data storage and privacy
 
-## Troubleshooting
+- Local-first: app state is kept in the browser. Small state (settings, goals, tasks, sessions, notes, decks, flashcards, user model) is in `localStorage` (keys prefixed `studyhub_`, see `STORAGE_KEYS` in `src/core/config.ts`). Larger data (study sets, mastery, images/blobs, workspace pages, paths, code, notebooks with their sources, chunks, chats and embeddings) is in IndexedDB database `studyhub-v2` (`src/core/db.ts`). If IndexedDB is unavailable it falls back to in-memory storage for that session only.
+- Backup/restore: the Export tab and `src/core/backup.ts` bundle both stores into one JSON file (`studyhub-backup` format). Notebook embeddings are excluded by default because they can be rebuilt.
+- There is no user account and no cloud database in the client code. Social and Groups data is stored locally. Arcade "Classroom" multiplayer uses `BroadcastChannel`, so it only works between tabs of the same browser profile on one device.
+- Network requests the app can make (all optional, found in `src/`):
+  - AI: with the default `gemini` provider, requests go to `/api/gemini` on the same origin (a serverless function in `api/gemini.js` that needs `GEMINI_API_KEY` on the server). With the `local` provider they go to an Ollama server (default `http://localhost:11434`, configurable in Settings). Features are designed to work without AI.
+  - Notebooks: URL import uses `/api/fetch-url`; optional spoken audio uses `/api/tts` if the server configures it; an optional self-hosted Open Notebook adapter talks to a base URL you configure.
+  - Question Banks: online trivia fetches from `https://opentdb.com`.
+- API calls under `/api/` are never cached by the service worker (`NetworkOnly`).
 
-### Common Issues
+## Known limitations
 
-#### Cloud Sync Problems
-```
-# Error: "Failed to connect to cloud"
-# Solution: Check internet connection and Supabase configuration
-# Verify API keys are correct in cloud-core.js
-```
-
-#### Audio Not Playing
-```
-# Error: No audio output
-# Solution: Check browser permissions
-# Ensure audio context is resumed on user interaction
-```
-
-#### AI API Limits
-```
-# Error: "Quota exceeded"
-# Solution: Implement fallback to offline AI
-# Track usage and implement rate limiting
-```
-
-### Support
-- **GitHub Issues**: Report bugs and feature requests
-- **Browser Console**: Check for JavaScript errors (F12)
-- **Performance**: Use Lighthouse for comprehensive audits
-
-## Future Enhancements
-
-### Planned Features
-1. **Social Learning**: Collaborate with study groups
-2. **Adaptive Learning**: Personal AI tutor with machine learning
-3. **Integration**: Calendar and task manager sync
-4. **Mobile Apps**: iOS and Android native applications
-5. **Advanced Analytics**: Predictive performance insights
-
-## License
-
-This project is part of the Study Hub ecosystem. See original repositories for license information.
-
-## Acknowledgments
-
-- **Original Authors**: imredavid64-glitch and contributors
-- **Open Source Libraries**: Chart.js, Tesseract.js, Supabase
-- **Community Contributors**: All external contributors and beta testers
-
----
-
-**Ready to transform your study experience?**
-
-This implementation provides a **complete, production-ready study environment** with advanced AI capabilities, cloud synchronization, and comprehensive academic tools. The application is designed to be **accessible**, **performant**, and **continuously improving** based on user data and feedback.
-
-To get started immediately, simply open `index.html` in your preferred browser and begin exploring the most advanced study platform available today! 🚀
+- Supabase cloud sync is not implemented. There is no Supabase client code under `src/`; data does not sync across devices. Use Export/backup to move data.
+- Live Google Classroom API fetch is not implemented (it would need a Google sign-in). Coursework can import a Google Classroom JSON export file (`parseClassroomExport`, "Import Classroom" button) or assignments can be added by hand.
+- Arcade multiplayer is same-browser only (no signaling server).

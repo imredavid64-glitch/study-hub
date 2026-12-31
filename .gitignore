@@ -12,3 +12,7 @@ downloads/
 .vercel/
 supabase/.temp/
 .vercel
+
+# Playwright output
+test-results/
+playwright-report/

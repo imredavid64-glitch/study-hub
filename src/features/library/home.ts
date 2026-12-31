@@ -5,6 +5,7 @@ import { library, type StudySet, CONTENT_TYPES } from '../../core/library.js';
 import { mastery } from '../../core/mastery.js';
 import { router } from '../../core/router.js';
 import { html, icons, emptyState, pageHeader, openDialog, confirmDialog, toastSuccess, toastError, toastInfo } from '../../ui/kit.js';
+import { exportAnki } from './ankiExport.js';
 import { debounce } from '../../core/util.js';
 import { sortSets, filterSetsByType, searchSets, setCardHtml, setListItemHtml, type SortMode } from './helpers.js';
 
@@ -153,10 +154,11 @@ async function exportSet(setId: string): Promise<void> {
   d.body.innerHTML = `
     <div class="space-y-3">
       <p class="text-sm text-[var(--color-muted)]">Choose format. Images are not embedded (they stay on this device).</p>
-      <div class="grid gap-2 sm:grid-cols-3">
+      <div class="grid gap-2 sm:grid-cols-2">
         <button type="button" class="btn-secondary" data-fmt="csv"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i>CSV</button>
         <button type="button" class="btn-secondary" data-fmt="tsv"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i>TSV</button>
         <button type="button" class="btn-secondary" data-fmt="json"><i data-lucide="file-json" class="w-4 h-4"></i>Study Hub JSON</button>
+      <button type="button" class="btn-secondary" data-fmt="apkg"><i data-lucide="layers" class="w-4 h-4"></i>Anki (.apkg)</button>
       </div>
     </div>
   `;
@@ -165,6 +167,11 @@ async function exportSet(setId: string): Promise<void> {
   d.body.querySelectorAll<HTMLElement>('[data-fmt]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const fmt = btn.dataset.fmt!;
+      if (fmt === 'apkg') {
+        await exportAnki(set);
+        d.close();
+        return;
+      }
       let content: string;
       let filename: string;
       let mime: string;

@@ -105,7 +105,16 @@ export const DAY_MS = 86_400_000;
 export function lsGet<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
-    return raw === null ? fallback : (JSON.parse(raw) as T);
+    if (raw === null) return fallback;
+    const parsed: unknown = JSON.parse(raw);
+    // Valid JSON of the wrong shape (e.g. "null" or "[]" where an object is expected) would crash callers.
+    if (parsed === null || parsed === undefined) return fallback;
+    // A null/undefined fallback means "anything goes" (e.g. an optional string).
+    if (fallback !== null && fallback !== undefined) {
+      if (typeof parsed !== typeof fallback) return fallback;
+      if (typeof fallback === 'object' && Array.isArray(parsed) !== Array.isArray(fallback)) return fallback;
+    }
+    return parsed as T;
   } catch {
     return fallback;
   }

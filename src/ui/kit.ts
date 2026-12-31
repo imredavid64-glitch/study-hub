@@ -8,6 +8,7 @@ import { library, contentInfo, type StudySet } from '../core/library.js';
 import { router } from '../core/router.js';
 import { esc } from '../core/util.js';
 import { createIcons } from './icons.js';
+import { activateLayer } from './a11y.js';
 
 export { toast, toastSuccess, toastError, toastInfo, toastWarning } from './components/Toast.js';
 
@@ -62,12 +63,15 @@ export interface DialogHandle {
   close: () => void;
 }
 
-/** Simple accessible modal dialog. Body is an element you populate. Esc / backdrop closes. */
+/**
+ * Simple accessible modal dialog. Body is an element you populate. Esc / backdrop closes. Tab is
+ * trapped inside, only the topmost dialog reacts to Esc, and focus returns to the opener on close.
+ * Initial focus goes to `[data-autofocus]`, else the first field, else the first non-close control.
+ */
 export function openDialog(title: string, opts: { wide?: boolean; onClose?: () => void } = {}): DialogHandle {
-  const prevFocus = document.activeElement as HTMLElement | null;
   const el = html(`
     <div class="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" data-dialog>
-      <div role="dialog" aria-modal="true" aria-label="${esc(title)}" class="card w-full ${opts.wide ? 'max-w-3xl' : 'max-w-lg'} max-h-[90vh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1" class="card w-full ${opts.wide ? 'max-w-3xl' : 'max-w-lg'} max-h-[90vh] overflow-y-auto outline-none">
         <div class="flex items-center justify-between px-5 pt-4">
           <h2 class="font-semibold text-lg text-[var(--color-text)]">${esc(title)}</h2>
           <button type="button" data-close class="p-2 rounded-lg text-[var(--color-muted)] hover:bg-[var(--color-border)]" aria-label="Close"><i data-lucide="x" class="w-5 h-5"></i></button>
@@ -76,23 +80,22 @@ export function openDialog(title: string, opts: { wide?: boolean; onClose?: () =
       </div>
     </div>`);
   const body = el.querySelector<HTMLElement>('[data-body]')!;
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') close();
-  };
+  let closed = false;
+  let release: () => void = () => {};
   function close(): void {
-    document.removeEventListener('keydown', onKey);
+    if (closed) return;
+    closed = true;
     el.remove();
-    prevFocus?.focus?.();
+    release();
     opts.onClose?.();
   }
   el.addEventListener('click', e => {
     if (e.target === el) close();
   });
   el.querySelector('[data-close]')!.addEventListener('click', close);
-  document.addEventListener('keydown', onKey);
   document.body.appendChild(el);
   createIcons();
-  (el.querySelector('input,textarea,select,button[data-autofocus]') as HTMLElement | null)?.focus();
+  release = activateLayer(el.querySelector<HTMLElement>('[role="dialog"]')!, { onEscape: close, lockScroll: false });
   return { el, body, close };
 }
 
@@ -107,7 +110,7 @@ export function confirmDialog(message: string, confirmLabel = 'Confirm'): Promis
     };
     const d = openDialog('Are you sure?', { onClose: () => done(false) });
     d.body.innerHTML = `<p class="text-sm text-[var(--color-text)] mb-4">${esc(message)}</p>
-      <div class="flex justify-end gap-2"><button class="btn-secondary" data-no>Cancel</button><button class="btn-danger" data-yes>${esc(confirmLabel)}</button></div>`;
+      <div class="flex justify-end gap-2"><button type="button" class="btn-secondary" data-no data-autofocus>Cancel</button><button type="button" class="btn-danger" data-yes>${esc(confirmLabel)}</button></div>`;
     d.body.querySelector('[data-no]')!.addEventListener('click', () => d.close());
     d.body.querySelector('[data-yes]')!.addEventListener('click', () => {
       done(true);

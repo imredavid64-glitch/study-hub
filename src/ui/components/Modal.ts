@@ -1,4 +1,9 @@
 import { cn } from '../theme.js';
+import { esc } from '../../core/util.js';
+import { activateLayer } from '../a11y.js';
+import { createIcons } from '../icons.js';
+
+let modalSeq = 0;
 
 export interface ModalProps {
   isOpen: boolean;
@@ -23,6 +28,9 @@ export function Modal({
   closeOnOverlayClick = true,
   closeOnEscape = true,
 }: ModalProps): HTMLDivElement {
+  const uid = ++modalSeq;
+  const titleId = `modal-title-${uid}`;
+  const descId = `modal-description-${uid}`;
   const modal = document.createElement('div');
   modal.className = cn(
     'fixed inset-0 z-[var(--zIndex-modal)] flex items-center justify-center p-4',
@@ -38,15 +46,15 @@ export function Modal({
         ${isOpen ? 'scale-100' : 'scale-95 opacity-0'}"
       role="dialog"
       aria-modal="true"
-      ${title ? `aria-labelledby="modal-title"` : ''}
-      ${description ? `aria-describedby="modal-description"` : ''}
+      ${title ? `aria-labelledby="${titleId}"` : 'aria-label="Dialog"'}
+      ${description ? `aria-describedby="${descId}"` : ''}
       data-modal-content
     >
       ${title || showCloseButton ? `
         <div class="flex items-start justify-between p-5 border-b border-[var(--color-border)]">
           <div>
-            ${title ? `<h2 id="modal-title" class="text-lg font-semibold text-[var(--color-text)]">${title}</h2>` : ''}
-            ${description ? `<p id="modal-description" class="mt-1 text-sm text-[var(--color-muted)]">${description}</p>` : ''}
+            ${title ? `<h2 id="${titleId}" class="text-lg font-semibold text-[var(--color-text)]">${esc(title)}</h2>` : ''}
+            ${description ? `<p id="${descId}" class="mt-1 text-sm text-[var(--color-muted)]">${esc(description)}</p>` : ''}
           </div>
           ${showCloseButton ? `
             <button
@@ -81,24 +89,6 @@ export function Modal({
     closeBtn.addEventListener('click', onClose);
   }
 
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (!isOpen) return;
-    if (e.key === 'Escape' && closeOnEscape) {
-      onClose();
-    }
-    if (e.key === 'Tab') {
-      trapFocus(e, modal);
-    }
-  };
-
-  if (isOpen) {
-    document.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
-  } else {
-    document.removeEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = '';
-  }
-
   const sizeClasses = {
     sm: 'max-w-md',
     md: 'max-w-lg',
@@ -109,27 +99,16 @@ export function Modal({
   const contentEl = modal.querySelector('[data-modal-content]') as HTMLDivElement;
   contentEl.classList.add(sizeClasses[size]);
 
-  return modal;
-}
-
-function trapFocus(e: KeyboardEvent, modal: HTMLElement): void {
-  const focusableElements = modal.querySelectorAll<HTMLElement>(
-    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-  );
-  const firstElement = focusableElements[0];
-  const lastElement = focusableElements[focusableElements.length - 1];
-
-  if (e.shiftKey) {
-    if (document.activeElement === firstElement) {
-      e.preventDefault();
-      lastElement?.focus();
-    }
-  } else {
-    if (document.activeElement === lastElement) {
-      e.preventDefault();
-      firstElement?.focus();
-    }
+  // Focus trap, Escape (topmost layer only), scroll lock and focus return. The layer releases itself
+  // when the modal is detached, so callers that close it with `container.innerHTML = ''` still clean up.
+  if (isOpen) {
+    activateLayer(contentEl, {
+      onEscape: closeOnEscape ? onClose : undefined,
+      onAttach: () => createIcons(),
+    });
   }
+
+  return modal;
 }
 
 export function AlertDialog({
@@ -140,7 +119,7 @@ export function AlertDialog({
   message,
   confirmText = 'Confirm',
   cancelText = 'Cancel',
-  variant: _variant = 'danger',
+  variant = 'danger',
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -160,9 +139,11 @@ export function AlertDialog({
     children: (() => {
       const footer = document.createElement('div');
       footer.className = 'flex justify-end gap-3 mt-6';
+      const confirmBg = variant === 'primary' ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-danger)]';
+      // Cancel gets the initial focus so Enter/Space never confirms a destructive action by accident.
       footer.innerHTML = `
-        <button type="button" class="px-4 py-2 text-sm font-medium rounded-lg bg-[var(--color-panel)] text-[var(--color-text)] border border-[var(--color-border)] hover:bg-[var(--color-border)] transition-colors" data-cancel>${cancelText}</button>
-        <button type="button" class="px-4 py-2 text-sm font-medium rounded-lg bg-[var(--color-danger)] text-white hover:brightness-95 transition-colors" data-confirm>${confirmText}</button>
+        <button type="button" class="px-4 py-2 text-sm font-medium rounded-lg bg-[var(--color-panel)] text-[var(--color-text)] border border-[var(--color-border)] hover:bg-[var(--color-border)] transition-colors" data-cancel data-autofocus>${esc(cancelText)}</button>
+        <button type="button" class="px-4 py-2 text-sm font-medium rounded-lg ${confirmBg} text-white hover:brightness-95 transition-colors" data-confirm>${esc(confirmText)}</button>
       `;
       footer.querySelector('[data-cancel]')?.addEventListener('click', onClose);
       footer.querySelector('[data-confirm]')?.addEventListener('click', () => { onConfirm(); onClose(); });

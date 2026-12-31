@@ -64,8 +64,9 @@ export function Button(props: ButtonProps): HTMLButtonElement {
   if (style) Object.assign(button.style, style);
 
   if (loading) {
+    button.setAttribute('aria-busy', 'true');
     button.innerHTML = `
-      <svg class="animate-spin -ml-1 mr-2 h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <svg class="animate-spin -ml-1 mr-2 h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor"></circle>
         <path class="opacity-75" d="M12 2a10 10 0 0 1 10 10" stroke="currentColor"></path>
       </svg>
@@ -73,19 +74,19 @@ export function Button(props: ButtonProps): HTMLButtonElement {
     `;
   } else {
     const iconHtml = (icon: string, position: 'left' | 'right') => `
-      <span class="inline-flex ${position === 'left' ? 'mr-2' : 'ml-2'} shrink-0">
+      <span class="inline-flex ${position === 'left' ? 'mr-2' : 'ml-2'} shrink-0" aria-hidden="true">
         <i data-lucide="${icon}" class="w-4 h-4"></i>
       </span>
     `;
-    let content = '';
-    if (leftIcon) content += iconHtml(leftIcon, 'left');
+    // Build the pieces in order so an HTMLElement child survives alongside the icons
+    // (assigning innerHTML after appendChild used to wipe it).
+    if (leftIcon) button.insertAdjacentHTML('beforeend', iconHtml(leftIcon, 'left'));
     if (typeof children === 'string') {
-      content += `<span>${children}</span>`;
+      button.insertAdjacentHTML('beforeend', `<span>${children}</span>`);
     } else if (children instanceof HTMLElement) {
       button.appendChild(children);
     }
-    if (rightIcon) content += iconHtml(rightIcon, 'right');
-    if (content) button.innerHTML = content;
+    if (rightIcon) button.insertAdjacentHTML('beforeend', iconHtml(rightIcon, 'right'));
   }
 
   return button;
@@ -131,6 +132,6 @@ export function IconButton(props: IconButtonProps): HTMLButtonElement {
     variantClasses[variant] || variantClasses.ghost,
     sizeClasses[size]
   );
-  btn.innerHTML = `<i data-lucide="${icon}" class="w-5 h-5"></i>`;
+  btn.innerHTML = `<i data-lucide="${icon}" class="w-5 h-5" aria-hidden="true"></i>`;
   return btn;
 }

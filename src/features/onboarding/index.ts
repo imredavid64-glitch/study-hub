@@ -78,7 +78,7 @@ export function onboardingFeature(): HTMLElement {
             <p class="text-[var(--color-muted)]">${step.description}</p>
             <div class="flex flex-wrap gap-2" id="subject-chips">
               ${['Mathematics', 'Physics', 'Chemistry', 'Biology', 'Computer Science', 'History', 'Literature', 'English', 'Psychology', 'Economics', 'Art', 'Music', 'Languages'].map(s => `
-                <button class="subject-chip px-3 py-1.5 rounded-full text-sm border border-[var(--color-border)] bg-[var(--color-panel)] hover:border-[var(--color-accent)] hover:bg-[var(--color-accent-soft)] transition-colors" data-subject="${s}">${s}</button>
+                <button class="subject-chip px-3 py-1.5 rounded-full text-sm border border-[var(--color-border)] bg-[var(--color-panel)] hover:border-[var(--color-accent)] hover:bg-[var(--color-accent-soft)] transition-colors" data-subject="${s}" aria-pressed="false">${s}</button>
               `).join('')}
             </div>
             ${Input({ label: 'Or add custom', placeholder: 'Type and press Enter', id: 'custom-subject' })}
@@ -113,6 +113,14 @@ export function onboardingFeature(): HTMLElement {
     return '';
   }
 
+  function toggleChip(chip: HTMLElement): void {
+    const on = chip.getAttribute('aria-pressed') !== 'true';
+    chip.setAttribute('aria-pressed', String(on));
+    chip.classList.toggle('bg-[var(--color-accent)]', on);
+    chip.classList.toggle('text-white', on);
+    chip.classList.toggle('border-[var(--color-accent)]', on);
+  }
+
   function setupStepHandlers(stepId: OnboardingStepId): void {
     const prevBtn = container.querySelector('#prev-btn') as HTMLButtonElement;
     const nextBtn = container.querySelector('#next-btn') as HTMLButtonElement;
@@ -143,9 +151,7 @@ export function onboardingFeature(): HTMLElement {
     if (stepId === 'subjects') {
       container.querySelectorAll<HTMLElement>('.subject-chip').forEach(chip => {
         chip.addEventListener('click', () => {
-          chip.classList.toggle('bg-[var(--color-accent)]');
-          chip.classList.toggle('text-white');
-          chip.classList.toggle('border-[var(--color-accent)]');
+          toggleChip(chip);
         });
       });
 
@@ -154,13 +160,12 @@ export function onboardingFeature(): HTMLElement {
         if (e.key === 'Enter' && customInput.value.trim()) {
           const chipContainer = container.querySelector('#subject-chips')!;
           const chip = document.createElement('button');
+          chip.setAttribute('aria-pressed', 'true');
           chip.className = 'subject-chip px-3 py-1.5 rounded-full text-sm border border-[var(--color-accent)] bg-[var(--color-accent)] text-white';
           chip.dataset.subject = customInput.value.trim();
           chip.textContent = customInput.value.trim();
           chip.addEventListener('click', () => {
-            chip.classList.toggle('bg-[var(--color-accent)]');
-            chip.classList.toggle('text-white');
-            chip.classList.toggle('border-[var(--color-accent)]');
+            toggleChip(chip);
           });
           chipContainer.appendChild(chip);
           customInput.value = '';
@@ -180,7 +185,7 @@ export function onboardingFeature(): HTMLElement {
         }
         return true;
       case 'subjects':
-        const selected = container.querySelectorAll<HTMLElement>('.subject-chip.bg-[var(--color-accent)]');
+        const selected = container.querySelectorAll<HTMLElement>('.subject-chip[aria-pressed="true"]');
         if (selected.length < 3) {
           toastError('Please select at least 3 subjects');
           return false;
@@ -222,7 +227,7 @@ export function onboardingFeature(): HTMLElement {
         });
         break;
       case 'subjects':
-        const subjects = Array.from(container.querySelectorAll<HTMLElement>('.subject-chip.bg-[var(--color-accent)]')).map(c => c.getAttribute('data-subject')!);
+        const subjects = Array.from(container.querySelectorAll<HTMLElement>('.subject-chip[aria-pressed="true"]')).map(c => c.getAttribute('data-subject')!);
         const user = state.getState().user;
         if (user) {
           state.setUser({ ...user, subjects });

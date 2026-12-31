@@ -5,6 +5,7 @@ import { library, type StudySet, type StudyItem, newItem, CONTENT_TYPES, content
 import { media } from '../../core/media.js';
 import { router } from '../../core/router.js';
 import { html, icons, openDialog, confirmDialog, toastSuccess, toastError, toastWarning, sfx, pageHeader, emptyState } from '../../ui/kit.js';
+import { exportAnki } from './ankiExport.js';
 import { esc, debounce, uid } from '../../core/util.js';
 import {
   editorRowHtml,
@@ -590,17 +591,23 @@ async function exportSet(): Promise<void> {
   const d = openDialog('Export Set', { wide: false });
   d.body.innerHTML = `
     <p class="text-sm text-[var(--color-muted)] mb-4">Choose format. Images are not embedded.</p>
-    <div class="grid gap-2 sm:grid-cols-3">
+    <div class="grid gap-2 sm:grid-cols-2">
       <button type="button" class="btn-secondary" data-fmt="csv"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i>CSV</button>
       <button type="button" class="btn-secondary" data-fmt="tsv"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i>TSV</button>
       <button type="button" class="btn-secondary" data-fmt="json"><i data-lucide="file-json" class="w-4 h-4"></i>JSON</button>
+      <button type="button" class="btn-secondary" data-fmt="apkg"><i data-lucide="layers" class="w-4 h-4"></i>Anki (.apkg)</button>
     </div>
   `;
   icons();
 
   d.body.querySelectorAll<HTMLElement>('[data-fmt]').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const fmt = btn.dataset.fmt!;
+      if (fmt === 'apkg') {
+        await exportAnki(state.set!);
+        d.close();
+        return;
+      }
       let content: string;
       let filename: string;
       let mime: string;

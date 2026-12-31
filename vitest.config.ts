@@ -11,5 +11,9 @@ export default defineConfig({
       reporter: ['text', 'json', 'html'],
       exclude: ['node_modules/', 'tests/', '*.config.ts', 'convex/'],
     },
+    // Per-file environment override via environmentMatchGlobs
+    environmentMatchGlobs: [
+      ['tests/unit/anki-apkg.test.ts', 'node'],
+    ],
   },
 });

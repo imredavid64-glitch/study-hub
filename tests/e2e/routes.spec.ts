@@ -19,7 +19,7 @@ import { test, expect, type Page } from '@playwright/test';
 const ROUTES = [
   'today', 'plan', 'learn', 'library', 'mastery', 'arcade', 'path', 'code', 'lab',
   'video', 'speak', 'notes', 'notebooks', 'workspace', 'analytics', 'ai-lab',
-  'social', 'groups', 'export', 'settings',
+  'social', 'groups', 'export', 'settings', 'coursework', 'warmup', 'qbank', 'coach',
 ] as const;
 
 const VIEWPORTS = [
@@ -65,6 +65,17 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle').catch(() => undefined);
   // Let async renders (IndexedDB reads, charts) finish.
   await page.waitForTimeout(500);
+}
+
+/** The first-run Quick tips dialog can sit on top of the page; skip it if it shows up. */
+async function dismissTips(page: Page): Promise<void> {
+  const skip = page.getByRole('dialog', { name: 'Quick tips' }).getByRole('button', { name: 'Skip' });
+  try {
+    await skip.waitFor({ state: 'visible', timeout: 3000 });
+    await skip.click();
+  } catch {
+    // no dialog
+  }
 }
 
 async function expectHealthy(page: Page, errors: string[], opts: { phone: boolean }): Promise<void> {
@@ -116,6 +127,7 @@ test.describe('route smoke', () => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto('/#/notebooks', { waitUntil: 'domcontentloaded', timeout: 60_000 });
       await settle(page);
+      await dismissTips(page);
       await page.locator('[data-new]').first().click();
       await page.locator('input[name="title"]').fill('Smoke notebook');
       await page.getByRole('button', { name: 'Create', exact: true }).click();

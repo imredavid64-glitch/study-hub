@@ -8,6 +8,14 @@ import { toastSuccess } from '../../ui/components/Toast.js';
 import { questionBank } from '../../services/questionBank.js';
 import { clearAllCollections } from '../../core/backup.js';
 import { downloadFullBackup, restoreFromFile } from '../../ui/backupFlow.js';
+import {
+  currentInstallState,
+  currentOfflineStatus,
+  currentPlatform,
+  installInstructions,
+  promptInstall,
+  subscribePwa,
+} from '../../core/pwa.js';
 
 export function settingsFeature(): HTMLElement {
   const container = document.createElement('div');
@@ -28,6 +36,7 @@ export function settingsFeature(): HTMLElement {
     <div id="study-panel" class="hidden"></div>
     <div id="ai-panel" class="hidden"></div>
     <div id="data-panel" class="hidden"></div>
+    <div id="install-panel" class="hidden"></div>
     <div id="about-panel" class="hidden"></div>
   `;
 
@@ -38,6 +47,7 @@ export function settingsFeature(): HTMLElement {
     study: container.querySelector('#study-panel') as HTMLDivElement,
     ai: container.querySelector('#ai-panel') as HTMLDivElement,
     data: container.querySelector('#data-panel') as HTMLDivElement,
+    install: container.querySelector('#install-panel') as HTMLDivElement,
     about: container.querySelector('#about-panel') as HTMLDivElement,
   };
 
@@ -49,6 +59,7 @@ export function settingsFeature(): HTMLElement {
         { id: 'study', label: 'Study', icon: 'timer' },
         { id: 'ai', label: 'AI', icon: 'cpu' },
         { id: 'data', label: 'Data & Backup', icon: 'database' },
+        { id: 'install', label: 'Install & backup', icon: 'download' },
         { id: 'about', label: 'About', icon: 'info' },
       ],
       activeTab: 'profile',
@@ -63,6 +74,7 @@ export function settingsFeature(): HTMLElement {
     renderStudyPanel();
     renderAIPanel();
     renderDataPanel();
+    renderInstallPanel();
     renderAboutPanel();
   }
 
@@ -607,6 +619,124 @@ export function settingsFeature(): HTMLElement {
       }
     });
   }
+
+  function renderInstallPanel(): void {
+    const installState = currentInstallState();
+    const steps = installInstructions(currentPlatform());
+    const stepsHtml = `<ol class="list-decimal pl-5 space-y-1 text-sm text-[var(--color-muted)]">${steps.map(s => `<li>${s}</li>`).join('')}</ol>`;
+
+    let installBody: string;
+    if (installState === 'installed') {
+      installBody = `
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="font-medium">Study Hub is installed</p>
+            <p class="text-sm text-[var(--color-muted)]">You are running it as an app on this device.</p>
+          </div>
+          <span class="badge badge-success">Installed</span>
+        </div>`;
+    } else if (installState === 'promptable') {
+      installBody = `
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <p class="font-medium">Install Study Hub</p>
+            <p class="text-sm text-[var(--color-muted)]">Opens in its own window, launches from your home screen or desktop, and works offline.</p>
+          </div>
+          <button id="install-app" class="btn-primary" data-lucide="download">Install app</button>
+        </div>`;
+    } else {
+      installBody = `
+        <div>
+          <p class="font-medium">Install Study Hub</p>
+          <p class="text-sm text-[var(--color-muted)] mb-2">Your browser does not offer a one-click install here, but you can add it manually:</p>
+          ${stepsHtml}
+        </div>`;
+    }
+
+    panels.install.innerHTML = `
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Install app</div>
+          <div class="card-description">Add Study Hub to your device like a native app</div>
+        </div>
+        <div class="card-content space-y-4" id="install-body">${installBody}</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Offline readiness</div>
+          <div class="card-description">Whether Study Hub can open without an internet connection</div>
+        </div>
+        <div class="card-content">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <p class="font-medium" id="offline-label">Checking…</p>
+              <p class="text-sm text-[var(--color-muted)]" id="offline-detail"></p>
+            </div>
+            <span class="badge badge-info" id="offline-badge">…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Backup</div>
+          <div class="card-description">One file with all your study data</div>
+        </div>
+        <div class="card-content space-y-4">
+          <div class="grid gap-3 sm:grid-cols-2">
+            <button id="install-backup-download" class="btn-primary" data-lucide="download">Download full backup (JSON)</button>
+            <button id="install-backup-restore" class="btn-secondary" data-lucide="upload">Restore from backup</button>
+          </div>
+          <p class="text-xs text-[var(--color-muted)]">Your data lives only on this device. Download a backup before clearing browser data or switching devices, then restore it here.</p>
+          <input type="file" id="install-backup-file" accept=".json,application/json" class="hidden" />
+        </div>
+      </div>
+    `;
+
+    panels.install.querySelector('#install-app')?.addEventListener('click', async () => {
+      const outcome = await promptInstall();
+      if (outcome === 'accepted') toastSuccess('Study Hub installed');
+      renderInstallPanel();
+    });
+
+    panels.install.querySelector('#install-backup-download')?.addEventListener('click', () => {
+      void downloadFullBackup();
+    });
+    panels.install.querySelector('#install-backup-restore')?.addEventListener('click', () => {
+      (panels.install.querySelector('#install-backup-file') as HTMLInputElement).click();
+    });
+    panels.install.querySelector('#install-backup-file')?.addEventListener('change', async (e) => {
+      const input = e.target as HTMLInputElement;
+      const file = input.files?.[0];
+      if (file) await restoreFromFile(file);
+      input.value = '';
+    });
+
+    void refreshOfflineStatus();
+  }
+
+  async function refreshOfflineStatus(): Promise<void> {
+    const status = await currentOfflineStatus();
+    const label = panels.install.querySelector('#offline-label');
+    const detail = panels.install.querySelector('#offline-detail');
+    const badge = panels.install.querySelector('#offline-badge');
+    if (!label || !detail || !badge) return;
+    label.textContent = status.label;
+    detail.textContent = status.detail;
+    badge.textContent = status.level === 'ready' ? 'Ready' : status.level === 'preparing' || status.level === 'needs-reload' ? 'Almost' : 'Off';
+    badge.className = `badge ${status.level === 'ready' ? 'badge-success' : status.level === 'preparing' || status.level === 'needs-reload' ? 'badge-warning' : 'badge-info'}`;
+  }
+
+  // Re-render when the install prompt / SW controller changes (only while the page is in the DOM).
+  const createdAt = Date.now();
+  const unsubscribePwa = subscribePwa(() => {
+    if (container.isConnected) {
+      renderInstallPanel();
+    } else if (Date.now() - createdAt > 5000) {
+      unsubscribePwa(); // the tab was left; stop listening
+    }
+  });
 
   function renderAboutPanel(): void {
     panels.about.innerHTML = `
